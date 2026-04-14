@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 
-const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEditVideo prop
+const Catalog = ({ onVideoSelect, userType, onEditVideo }) => {
   const [loadedImages, setLoadedImages] = useState({});
   const [groupedVideos, setGroupedVideos] = useState({});
   const [groupedVideosRandomOrder, setGroupedVideosRandomOrder] = useState([]);
@@ -9,19 +9,22 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEd
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   
-  // Usar un estado para forzar re-render cuando cambien los parámetros
+  // Estado para controlar eliminación
+  const [deletingVideoId, setDeletingVideoId] = useState(null);
+  
   const [paramsVersion, setParamsVersion] = useState(0);
   
-  // Leer parámetros directamente de localStorage CADA VEZ que se renderice
   const getCurrentParams = () => {
     return {
       filterMode: localStorage.getItem('filterMode') || 'v',
       languageMode: localStorage.getItem('languageMode') || 't',
-      debugMode: localStorage.getItem('debugMode') === 'true'
+      debugMode: localStorage.getItem('debugMode') === 'true',
+      selectedCollections: JSON.parse(localStorage.getItem('selectedCollections') || '[]'),
+      tagsInclude: localStorage.getItem('tagsInclude') || '',
+      tagsExclude: localStorage.getItem('tagsExclude') || ''
     };
   };
 
-  // Función para convertir languageMode a formato API
   const getApiLanguage = useCallback((langMode) => {
     switch (langMode) {
       case 'es': return 'ES';
@@ -31,17 +34,15 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEd
     }
   }, []);
 
-  // Función para convertir filterMode a parámetro music - CORREGIDA
   const getApiMusicParam = useCallback((filtMode) => {
     switch (filtMode) {
-      case 'm': return 'true';   // Solo música
-      case 'r': return 'false';  // Solo NO música (para radio)
-      case 'v': return null;     // TODOS los videos (modo videos)
-      default: return null;      // Por defecto: todos
+      case 'm': return 'true';
+      case 'r': return 'false';
+      case 'v': return null;
+      default: return null;
     }
   }, []);
 
-  // Función para randomizar el orden de un array (Fisher-Yates shuffle)
   const shuffleArray = (array) => {
     const shuffled = [...array];
     for (let i = shuffled.length - 1; i > 0; i--) {
@@ -51,8 +52,7 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEd
     return shuffled;
   };
 
-  // Fetch videos desde la API - AHORA recibe parámetros explícitos
-  const fetchVideos = useCallback(async (filterMode, languageMode) => {
+  const fetchVideos = useCallback(async (filterMode, languageMode, selectedCollections, tagsInclude, tagsExclude) => {
     try {
       setLoading(true);
       setError(null);
@@ -60,19 +60,31 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEd
       const language = getApiLanguage(languageMode);
       const musicParam = getApiMusicParam(filterMode);
       
-      // Construir URL de la API
       let apiUrl = `https://videokids.visssible.com/backend/get-videos.php?language=${language}`;
       
-      // Solo agregar music param si es necesario
       if (musicParam !== null) {
         apiUrl += `&music=${musicParam}`;
+      }
+
+      // Añadir filtros de colecciones
+      if (selectedCollections && selectedCollections.length > 0) {
+        apiUrl += `&collections=${encodeURIComponent(selectedCollections.join(','))}`;
+      }
+
+      // Añadir filtros de tags
+      if (tagsInclude && tagsInclude.trim()) {
+        apiUrl += `&tags_include=${encodeURIComponent(tagsInclude.trim())}`;
+      }
+      if (tagsExclude && tagsExclude.trim()) {
+        apiUrl += `&tags_exclude=${encodeURIComponent(tagsExclude.trim())}`;
       }
 
       console.log('🔍 FETCHING VIDEOS con parámetros:');
       console.log('   filterMode:', filterMode);
       console.log('   languageMode:', languageMode);
-      console.log('   API Language:', language);
-      console.log('   Music param:', musicParam);
+      console.log('   selectedCollections:', selectedCollections);
+      console.log('   tagsInclude:', tagsInclude);
+      console.log('   tagsExclude:', tagsExclude);
       console.log('   URL:', apiUrl);
 
       const response = await fetch(apiUrl);
@@ -87,10 +99,8 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEd
         console.log(`✅ Videos recibidos: ${data.videos.length}`);
         setAllVideos(data.videos);
         
-        // NOTA: Ya NO filtramos aquí - La API ya lo hace
         const filteredVideos = data.videos;
         
-        // Agrupar videos por colección
         const grouped = filteredVideos.reduce((acc, video) => {
           if (!acc[video.collection]) acc[video.collection] = [];
           acc[video.collection].push(video);
@@ -99,12 +109,10 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEd
         
         setGroupedVideos(grouped);
         
-        // Convertir el objeto grouped a array y randomizar el orden
         const groupedArray = Object.entries(grouped);
         const shuffledGroups = shuffleArray(groupedArray);
         setGroupedVideosRandomOrder(shuffledGroups);
         
-        // Generar recomendados aleatorios
         const shuffled = [...filteredVideos].sort(() => 0.5 - Math.random());
         setRecommendedVideos(shuffled.slice(0, 6));
         
@@ -120,27 +128,29 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEd
     }
   }, [getApiLanguage, getApiMusicParam]);
 
-  // Efecto principal: cargar videos cuando cambien los parámetros
   useEffect(() => {
     const params = getCurrentParams();
     console.log('🔄 useEffect ejecutado con params:', params);
-    fetchVideos(params.filterMode, params.languageMode);
+    fetchVideos(
+      params.filterMode, 
+      params.languageMode,
+      params.selectedCollections,
+      params.tagsInclude,
+      params.tagsExclude
+    );
   }, [paramsVersion, fetchVideos]);
 
-  // Escuchar cambios en localStorage y forzar re-render
   useEffect(() => {
     const handleStorageChange = (e) => {
-      if (e.key === 'filterMode' || e.key === 'languageMode' || e.key === 'debugMode') {
+      if (e.key === 'filterMode' || e.key === 'languageMode' || e.key === 'debugMode' || 
+          e.key === 'selectedCollections' || e.key === 'tagsInclude' || e.key === 'tagsExclude') {
         console.log('📝 Storage cambiado:', e.key, '=', e.newValue);
-        // Forzar un re-render incrementando la versión
         setParamsVersion(prev => prev + 1);
       }
     };
 
-    // Escuchar evento storage
     window.addEventListener('storage', handleStorageChange);
     
-    // También escuchar nuestro propio evento custom (que App.js disparará)
     const handleCustomStorageChange = () => {
       console.log('🎯 Evento custom de storage recibido');
       setParamsVersion(prev => prev + 1);
@@ -148,7 +158,6 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEd
     
     window.addEventListener('localStorageChange', handleCustomStorageChange);
     
-    // Verificar periódicamente (por si acaso)
     const interval = setInterval(() => {
       const params = getCurrentParams();
       const savedFilterMode = localStorage.getItem('filterMode') || 'v';
@@ -167,13 +176,10 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEd
     };
   }, []);
 
-  // Cargar imágenes cuando cambien los videos
   useEffect(() => {
     const params = getCurrentParams();
     
-    // Cargar TODAS las imágenes - La API ya filtró lo necesario
     allVideos.forEach((video) => {
-      // En modo música, cargar la imagen del álbum, de lo contrario cargar el cover normal
       const imageToLoad = params.filterMode === 'm' && video.album ? video.album : video.cover;
       const img = new Image();
       img.src = `/covers/${imageToLoad}.png`;
@@ -185,19 +191,15 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEd
     });
   }, [allVideos]);
 
-  // Obtener parámetros actuales para usar en las funciones helper
   const currentParams = getCurrentParams();
 
-  // Función para obtener la imagen a mostrar
   const getImageToShow = (video) => {
-    // En modo música, mostrar álbum si existe, de lo contrario mostrar cover normal
     if (currentParams.filterMode === 'm' && video.album) {
       return `/covers/${video.album}.png`;
     }
     return `/covers/${video.cover}.png`;
   };
 
-  // Función para obtener el texto alternativo
   const getImageAlt = (video) => {
     if (currentParams.filterMode === 'm' && video.album) {
       return `${video.album} (álbum)`;
@@ -205,32 +207,22 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEd
     return video.cover;
   };
 
-  // Función para obtener la clase CSS según el modo
   const getImageContainerClass = () => {
-    // En modo música: aspecto cuadrado (1:1), en otros modos: aspecto video (16:9)
     return currentParams.filterMode === 'm' 
-      ? "relative aspect-square overflow-hidden rounded-lg"  // Cuadrado para música
-      : "relative aspect-video overflow-hidden rounded-lg"; // Rectangular para videos/radio
+      ? "relative aspect-square overflow-hidden rounded-lg"
+      : "relative aspect-video overflow-hidden rounded-lg";
   };
 
-  // Función para obtener la clase del grid según el modo
   const getGridClass = () => {
-    // En modo música: más columnas (álbumes cuadrados)
-    // En modos video/radio: menos columnas (thumbnails rectangulares)
     return currentParams.filterMode === 'm' 
-      ? "grid grid-cols-3 sm:grid-cols-5 md:grid-cols-8 gap-4"  // Más columnas para música
-      : "grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-4"; // Menos columnas para videos/radio
+      ? "grid grid-cols-3 sm:grid-cols-5 md:grid-cols-8 gap-4"
+      : "grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-4";
   };
 
-  // Función para obtener la clase de filtro de imagen según el modo
   const getImageFilterClass = () => {
-    // En modo radio: blanco y negro, en otros modos: color normal
-    return currentParams.filterMode === 'r' 
-      ? "grayscale"  // Blanco y negro para radio
-      : "";          // Color normal para videos/música
+    return currentParams.filterMode === 'r' ? "grayscale" : "";
   };
 
-  // Función para formatear campos de debug
   const formatDebugField = (label, value) => {
     if (value === null || value === undefined || value === '') {
       return `${label}: <span class="text-gray-400">null</span>`;
@@ -238,16 +230,50 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEd
     return `${label}: <span class="text-yellow-300">${value}</span>`;
   };
 
-  // Función para manejar clic en botón editar
   const handleEditClick = (video, e) => {
-    e.stopPropagation(); // Evita que se active el clic en el video
+    e.stopPropagation();
     console.log(`✏️ Editando video ID: ${video.id}`);
     if (onEditVideo) {
       onEditVideo(video);
     }
   };
 
-  // Mostrar estados de carga/error
+  const handleDeleteClick = async (video, e) => {
+    e.stopPropagation();
+    
+    const confirmDelete = window.confirm(`¿Estás seguro de que quieres eliminar el video "${video.cover}"? Esta acción no se puede deshacer.`);
+    
+    if (!confirmDelete) return;
+    
+    setDeletingVideoId(video.id);
+    console.log(`🗑️ Eliminando video ID: ${video.id}`);
+    
+    try {
+      const response = await fetch('https://videokids.visssible.com/backend/delete-video.php', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ id: video.id })
+      });
+      
+      const result = await response.json();
+      
+      if (result.success) {
+        console.log('✅ Video eliminado exitosamente');
+        window.dispatchEvent(new CustomEvent('localStorageChange'));
+      } else {
+        console.error('❌ Error al eliminar:', result.error);
+        alert(`Error al eliminar: ${result.error}`);
+      }
+    } catch (error) {
+      console.error('❌ Error de conexión:', error);
+      alert(`Error de conexión: ${error.message}`);
+    } finally {
+      setDeletingVideoId(null);
+    }
+  };
+
   if (loading) {
     return (
       <div className="w-full p-6 overflow-y-auto h-[calc(100vh-40px)] flex items-center justify-center">
@@ -270,7 +296,10 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEd
           <i className="fa fa-exclamation-triangle mr-2"></i>
           Error: {error}
           <button 
-            onClick={() => fetchVideos(currentParams.filterMode, currentParams.languageMode)}
+            onClick={() => {
+              const params = getCurrentParams();
+              fetchVideos(params.filterMode, params.languageMode, params.selectedCollections, params.tagsInclude, params.tagsExclude);
+            }}
             className="ml-4 px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
           >
             Reintentar
@@ -287,6 +316,8 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEd
           No hay videos disponibles con los filtros seleccionados.
           <div className="text-sm text-gray-400 mt-2">
             Filtro: {currentParams.filterMode} | Idioma: {currentParams.languageMode}
+            {currentParams.selectedCollections.length > 0 && ` | Colecciones: ${currentParams.selectedCollections.length} seleccionadas`}
+            {(currentParams.tagsInclude || currentParams.tagsExclude) && ` | Tags: ${currentParams.tagsInclude ? 'incluir ' + currentParams.tagsInclude : ''}${currentParams.tagsExclude ? 'excluir ' + currentParams.tagsExclude : ''}`}
           </div>
         </div>
       </div>
@@ -305,6 +336,9 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEd
           </p>
           <p className="text-yellow-200 text-xs mt-2">
             Filtros actuales: {currentParams.filterMode} | Idioma: {currentParams.languageMode}
+            {currentParams.selectedCollections.length > 0 && ` | Colecciones: ${currentParams.selectedCollections.join(', ')}`}
+            {currentParams.tagsInclude && ` | Tags Include: ${currentParams.tagsInclude}`}
+            {currentParams.tagsExclude && ` | Tags Exclude: ${currentParams.tagsExclude}`}
           </p>
           <button 
             onClick={() => setParamsVersion(prev => prev + 1)}
@@ -343,7 +377,6 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEd
                   )}
                 </div>
                 
-                {/* Debug info para videos recomendados */}
                 {currentParams.debugMode && (
                   <div className="mt-2 p-2 bg-gray-900 bg-opacity-80 rounded text-xs">
                     <div className="text-white font-bold mb-1 truncate">ID: {video.id}</div>
@@ -357,14 +390,27 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEd
                       <div dangerouslySetInnerHTML={{ __html: formatDebugField('album', video.album) }} />
                       <div dangerouslySetInnerHTML={{ __html: formatDebugField('ethan', video.ethan) }} />
                     </div>
-                    {/* Botón de editar para videos recomendados */}
-                    <button
-                      onClick={(e) => handleEditClick(video, e)}
-                      className="mt-2 w-full px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs rounded flex items-center justify-center gap-1"
-                    >
-                      <i className="fa fa-edit text-xs"></i>
-                      Editar
-                    </button>
+                    <div className="flex gap-2 mt-2">
+                      <button
+                        onClick={(e) => handleEditClick(video, e)}
+                        className="flex-1 px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs rounded flex items-center justify-center gap-1"
+                      >
+                        <i className="fa fa-edit text-xs"></i>
+                        Editar
+                      </button>
+                      <button
+                        onClick={(e) => handleDeleteClick(video, e)}
+                        disabled={deletingVideoId === video.id}
+                        className="flex-1 px-2 py-1 bg-red-600 hover:bg-red-700 text-white text-xs rounded flex items-center justify-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {deletingVideoId === video.id ? (
+                          <i className="fa fa-spinner fa-spin text-xs"></i>
+                        ) : (
+                          <i className="fa fa-trash text-xs"></i>
+                        )}
+                        Eliminar
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -373,7 +419,6 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEd
         </div>
       )}
 
-      {/* Mostrar colecciones en orden aleatorio */}
       {groupedVideosRandomOrder.map(([collection, collectionVideos]) => (
         <div key={collection} className="border-white-200 border-b py-6">
           <h2 className="text-white text-2xl font-bold mb-4 capitalize">
@@ -402,7 +447,6 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEd
                   )}
                 </div>
                 
-                {/* Debug info para videos normales */}
                 {currentParams.debugMode && (
                   <div className="mt-2 p-2 bg-gray-900 bg-opacity-80 rounded text-xs">
                     <div className="text-white font-bold mb-1 truncate">ID: {video.id}</div>
@@ -416,14 +460,27 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => { // Añadido onEd
                       <div dangerouslySetInnerHTML={{ __html: formatDebugField('album', video.album) }} />
                       <div dangerouslySetInnerHTML={{ __html: formatDebugField('ethan', video.ethan) }} />
                     </div>
-                    {/* Botón de editar para videos normales */}
-                    <button
-                      onClick={(e) => handleEditClick(video, e)}
-                      className="mt-2 w-full px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs rounded flex items-center justify-center gap-1"
-                    >
-                      <i className="fa fa-edit text-xs"></i>
-                      Editar
-                    </button>
+                    <div className="flex gap-2 mt-2">
+                      <button
+                        onClick={(e) => handleEditClick(video, e)}
+                        className="flex-1 px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs rounded flex items-center justify-center gap-1"
+                      >
+                        <i className="fa fa-edit text-xs"></i>
+                        Editar
+                      </button>
+                      <button
+                        onClick={(e) => handleDeleteClick(video, e)}
+                        disabled={deletingVideoId === video.id}
+                        className="flex-1 px-2 py-1 bg-red-600 hover:bg-red-700 text-white text-xs rounded flex items-center justify-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {deletingVideoId === video.id ? (
+                          <i className="fa fa-spinner fa-spin text-xs"></i>
+                        ) : (
+                          <i className="fa fa-trash text-xs"></i>
+                        )}
+                        Eliminar
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>

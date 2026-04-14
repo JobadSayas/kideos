@@ -1,13 +1,28 @@
 <?php
+// get-videos.php
+// API para obtener videos con filtros avanzados
+
 // Incluir conexión a la base de datos
 include 'conexion.php';
 
-// Configurar headers para JSON
+// Configurar headers para JSON y CORS
 header('Content-Type: application/json; charset=utf-8');
+header('Access-Control-Allow-Origin: *');
+header('Access-Control-Allow-Methods: GET, OPTIONS');
+header('Access-Control-Allow-Headers: Content-Type');
+
+// Manejar preflight request (OPTIONS)
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+    http_response_code(200);
+    exit();
+}
 
 // Obtener parámetros de la URL
 $language = isset($_GET['language']) ? $_GET['language'] : 'all';
 $music = isset($_GET['music']) ? $_GET['music'] : null;
+$collections = isset($_GET['collections']) ? $_GET['collections'] : null;
+$tags_include = isset($_GET['tags_include']) ? $_GET['tags_include'] : null;
+$tags_exclude = isset($_GET['tags_exclude']) ? $_GET['tags_exclude'] : null;
 
 // Validar parámetros
 $allowed_languages = ['ES', 'EN', 'all'];
@@ -42,10 +57,17 @@ if ($music !== null) {
     $params[] = $music_bool;
 }
 
-// Ordenar
-$sql .= " ORDER BY collection, id";
+// Filtrar por colecciones (múltiples)
+if ($collections !== null && !empty($collections)) {
+    $collection_array = explode(',', $collections);
+    $collection_placeholders = implode(',', array_fill(0, count($collection_array), '?'));
+    $sql .= " AND collection IN ($collection_placeholders)";
+    $types .= str_repeat('s', count($collection_array));
+    $params = array_merge($params, $collection_array);
+}
 
-// Preparar y ejecutar consulta
+// Preparar consulta base para filtrar por tags (necesitamos los datos primero)
+// Los filtros de tags se aplicarán en PHP porque son operaciones de texto complejas
 $stmt = $conn->prepare($sql);
 
 if ($params) {
@@ -67,10 +89,50 @@ while ($row = $result->fetch_assoc()) {
     // Convertir el valor de music a booleano para JSON
     $row['music'] = (bool)$row['music'];
     
-    // Agregar al array
-    $videos[] = $row;
-    $count++;
+    // Aplicar filtros de tags en PHP
+    $include_video = true;
+    
+    // Filtrar por tags_include (debe contener al menos una de las tags)
+    if ($tags_include !== null && !empty(trim($tags_include))) {
+        $include_tags = array_map('trim', explode(',', $tags_include));
+        $video_tags = !empty($row['tags']) ? array_map('trim', explode(',', $row['tags'])) : [];
+        
+        $has_matching_tag = false;
+        foreach ($include_tags as $tag) {
+            if (in_array($tag, $video_tags)) {
+                $has_matching_tag = true;
+                break;
+            }
+        }
+        
+        if (!$has_matching_tag) {
+            $include_video = false;
+        }
+    }
+    
+    // Filtrar por tags_exclude (no debe contener ninguna de estas tags)
+    if ($include_video && $tags_exclude !== null && !empty(trim($tags_exclude))) {
+        $exclude_tags = array_map('trim', explode(',', $tags_exclude));
+        $video_tags = !empty($row['tags']) ? array_map('trim', explode(',', $row['tags'])) : [];
+        
+        foreach ($exclude_tags as $tag) {
+            if (in_array($tag, $video_tags)) {
+                $include_video = false;
+                break;
+            }
+        }
+    }
+    
+    if ($include_video) {
+        $videos[] = $row;
+        $count++;
+    }
 }
+
+// Ordenar por colección después del filtrado (mantener consistencia)
+usort($videos, function($a, $b) {
+    return strcmp($a['collection'], $b['collection']);
+});
 
 // Crear respuesta JSON
 $response = [
@@ -78,7 +140,10 @@ $response = [
     'count' => $count,
     'filters' => [
         'language' => $language,
-        'music' => $music !== null ? (bool)$music_bool : 'all'
+        'music' => $music !== null ? (bool)$music_bool : 'all',
+        'collections' => $collections !== null ? explode(',', $collections) : 'all',
+        'tags_include' => $tags_include !== null ? $tags_include : 'none',
+        'tags_exclude' => $tags_exclude !== null ? $tags_exclude : 'none'
     ],
     'videos' => $videos
 ];

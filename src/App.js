@@ -1,25 +1,28 @@
 import { useState, useEffect } from 'react';
 import VideoPlayer from './components/VideoPlayer';
 import Catalog from './components/Catalog';
-import NewEditPopup from './components/NewEditPopup'; // Nuevo import
+import NewEditPopup from './components/NewEditPopup';
+import SettingsPopup from './components/SettingsPopup';
+import PasswordPopup from './components/PasswordPopup';
 
 function App() {
-  const version = 'v4.1.0';
+  const version = 'v4.2.0';
   const [currentView, setCurrentView] = useState('catalog');
   const [currentVideo, setCurrentVideo] = useState({ url: null, cover: null });
   const [timeLeft, setTimeLeft] = useState(45 * 60);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const [userType, setUserType] = useState('');
   
-  // AHORA SÍ mantenemos estados locales para forzar re-render
   const [filterMode, setFilterMode] = useState(() => localStorage.getItem('filterMode') || 'v');
   const [languageMode, setLanguageMode] = useState(() => localStorage.getItem('languageMode') || 't');
   const [debugMode, setDebugMode] = useState(() => localStorage.getItem('debugMode') === 'true');
   
-  // Estados para el popup de nuevo/editar video
   const [showVideoPopup, setShowVideoPopup] = useState(false);
-  const [videoPopupMode, setVideoPopupMode] = useState('new'); // 'new' o 'edit'
-  const [videoPopupData, setVideoPopupData] = useState(null); // Datos del video para editar
+  const [videoPopupMode, setVideoPopupMode] = useState('new');
+  const [videoPopupData, setVideoPopupData] = useState(null);
+  
+  const [showPasswordPopup, setShowPasswordPopup] = useState(false);
+  const [showSettingsPopup, setShowSettingsPopup] = useState(false);
 
   const checkForNewDayReset = () => {
     const savedTimeLimit = localStorage.getItem('timeLimit');
@@ -73,7 +76,6 @@ function App() {
     return () => clearInterval(interval);
   }, [isTimerRunning, timeLeft]);
 
-  // Escuchar cambios en localStorage
   useEffect(() => {
     const handleStorageChange = (e) => {
       if (e.key === 'filterMode') {
@@ -96,9 +98,7 @@ function App() {
 
     window.addEventListener('storage', handleStorageChange);
     
-    // También escuchar nuestro propio evento custom
     const handleCustomStorageChange = () => {
-      // Re-leer todos los valores de localStorage
       const newFilterMode = localStorage.getItem('filterMode') || 'v';
       const newLanguageMode = localStorage.getItem('languageMode') || 't';
       const newDebugMode = localStorage.getItem('debugMode') === 'true';
@@ -134,106 +134,63 @@ function App() {
     return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
   };
 
-  // Función para disparar evento custom que Catalog escuchará
   const notifyCatalogUpdate = () => {
     console.log('📢 App.js: Disparando evento localStorageChange');
     window.dispatchEvent(new CustomEvent('localStorageChange', {
       detail: {
         timestamp: Date.now(),
-        source: 'secretConfig'
+        source: 'config'
       }
     }));
   };
 
-  // Función para abrir popup de nuevo video
   const openNewVideoPopup = () => {
     console.log('🎬 Abriendo popup para nuevo video');
     setVideoPopupMode('new');
-    setVideoPopupData(null); // Sin datos para nuevo video
+    setVideoPopupData(null);
     setShowVideoPopup(true);
   };
 
-  // Función para abrir popup de edición de video
   const openEditVideoPopup = (videoData) => {
     console.log('✏️ Abriendo popup para editar video:', videoData?.id);
     setVideoPopupMode('edit');
-    setVideoPopupData(videoData); // Datos del video a editar
+    setVideoPopupData(videoData);
     setShowVideoPopup(true);
   };
 
-  // Función para cerrar el popup
   const closeVideoPopup = () => {
     console.log('❌ Cerrando popup de video');
     setShowVideoPopup(false);
     setVideoPopupData(null);
   };
 
-  // Función callback cuando se guarda un video (nuevo o editado)
   const handleVideoSaved = () => {
     console.log('✅ Video guardado exitosamente');
-    // Notificar a Catalog para que refresque los videos
     notifyCatalogUpdate();
     closeVideoPopup();
   };
 
-  const handleSecretConfig = () => {
-    const input = prompt(`Ingrese:
-- Número de minutos disponibles
-- "v" para modo Videos
-- "m" para modo Música
-- "r" para modo Radio
-- "es" para idioma Español
-- "en" para idioma Inglés
-- "t" para Todos los idiomas
-- "e" para usuario Ethan
-- "l" para usuario normal
-- "d" para modo Debug/Detalles (alternar)
-- "n" para Nuevo video`); // Añadida opción 'n'
+  const handleSettingsChange = (settings) => {
+    console.log('⚙️ Configuración actualizada:', settings);
+    setFilterMode(settings.filterMode);
+    setLanguageMode(settings.languageMode);
+    setDebugMode(settings.debugMode);
+    
+    // Actualizar tiempo si viene en settings
+    if (settings.timeMinutes && settings.timeMinutes > 0) {
+      const newTimeInSeconds = settings.timeMinutes * 60;
+      setTimeLeft(newTimeInSeconds);
+      // El localStorage ya lo guarda SettingsPopup
+    }
+  };
 
-    if (input === null) return;
+  const handleOpenSettings = () => {
+    setShowPasswordPopup(true);
+  };
 
-    const trimmedInput = input.trim().toLowerCase();
-
-    if (!isNaN(trimmedInput) && trimmedInput !== '') {
-      const minutes = parseInt(trimmedInput);
-      if (minutes > 0) {
-        const newTimeInSeconds = minutes * 60;
-        setTimeLeft(newTimeInSeconds);
-        localStorage.setItem('timeLimit', minutes.toString());
-        localStorage.setItem('timeLeft', newTimeInSeconds.toString());
-        const today = new Date().toDateString();
-        localStorage.setItem('lastResetDate', today);
-      }
-    } 
-    else if (['v', 'm', 'r'].includes(trimmedInput)) {
-      console.log(`🎯 App.js: Cambiando filterMode a "${trimmedInput}"`);
-      localStorage.setItem('filterMode', trimmedInput);
-      setFilterMode(trimmedInput);
-      notifyCatalogUpdate();
-    }
-    else if (['es', 'en', 't'].includes(trimmedInput)) {
-      console.log(`🎯 App.js: Cambiando languageMode a "${trimmedInput}"`);
-      localStorage.setItem('languageMode', trimmedInput);
-      setLanguageMode(trimmedInput);
-      notifyCatalogUpdate();
-    }
-    else if (trimmedInput === 'e' || trimmedInput === 'l') {
-      console.log(`🎯 App.js: Cambiando userType a "${trimmedInput}"`);
-      setUserType(trimmedInput);
-      localStorage.setItem('userType', trimmedInput);
-    }
-    else if (trimmedInput === 'd') {
-      const currentDebug = localStorage.getItem('debugMode') === 'true';
-      const newDebugMode = !currentDebug;
-      console.log(`🎯 App.js: Cambiando debugMode a "${newDebugMode}"`);
-      localStorage.setItem('debugMode', newDebugMode.toString());
-      setDebugMode(newDebugMode);
-      notifyCatalogUpdate();
-    }
-    else if (trimmedInput === 'n') {
-      // NUEVA OPCIÓN: Abrir popup para nuevo video
-      openNewVideoPopup();
-    }
+  const handlePasswordSuccess = () => {
+    setShowPasswordPopup(false);
+    setShowSettingsPopup(true);
   };
 
   const timerColor = timeLeft <= 5 * 60 ? 'text-red-500' : 'text-white';
@@ -280,10 +237,13 @@ function App() {
 
   return (
     <div className="w-full h-full bg-black relative">
+      {/* Botón de configuración (engranaje visible) */}
       <button 
-        onClick={handleSecretConfig}
-        className="absolute top-[0] left-[0] bg-black z-[60] w-[23px] h-[50px]"
-      ></button>
+        onClick={handleOpenSettings}
+        className="absolute top-[10px] left-[10px] bg-black bg-opacity-70 hover:bg-opacity-100 text-white z-[60] w-[40px] h-[40px] rounded-full flex items-center justify-center transition-all"
+      >
+        <i className="fa-solid fa-gear text-xl"></i>
+      </button>
 
       <div className={`absolute top-[10px] left-1/2 transform -translate-x-1/2 ${timerColor} text-lg font-bold bg-black bg-opacity-70 px-4 py-1 rounded-full z-50 flex items-center gap-2`}>
         <i className="fa-solid fa-clock"></i>
@@ -309,7 +269,7 @@ function App() {
         <Catalog 
           onVideoSelect={handleVideoSelect} 
           userType={userType}
-          onEditVideo={openEditVideoPopup} // Nueva prop para editar
+          onEditVideo={openEditVideoPopup}
         />
       ) : (
         <VideoPlayer 
@@ -322,7 +282,6 @@ function App() {
         />
       )}
 
-      {/* Popup de nuevo/editar video */}
       {showVideoPopup && (
         <NewEditPopup
           mode={videoPopupMode}
@@ -331,6 +290,19 @@ function App() {
           onClose={closeVideoPopup}
         />
       )}
+
+      <PasswordPopup
+        isOpen={showPasswordPopup}
+        onSuccess={handlePasswordSuccess}
+        onClose={() => setShowPasswordPopup(false)}
+      />
+
+      <SettingsPopup
+        isOpen={showSettingsPopup}
+        onClose={() => setShowSettingsPopup(false)}
+        onSettingsChange={handleSettingsChange}
+        onOpenNewVideo={openNewVideoPopup}
+      />
     </div>
   );
 }
