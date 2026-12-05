@@ -11,6 +11,15 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
   const [filterMode, setFilterMode] = useState(() => localStorage.getItem('filterMode') || 'v');
   const [debugMode, setDebugMode] = useState(() => localStorage.getItem('debugMode') === 'true');
   const [autoplay, setAutoplay] = useState(() => localStorage.getItem('autoplay') === 'true');
+  const [breakEnabled, setBreakEnabled] = useState(() => localStorage.getItem('breakEnabled') === 'true');
+  const [breakEveryMinutes, setBreakEveryMinutes] = useState(() => {
+    const saved = parseInt(localStorage.getItem('breakEveryMinutes'), 10);
+    return Number.isFinite(saved) && saved > 0 ? saved : 10;
+  });
+  const [breakDurationSeconds, setBreakDurationSeconds] = useState(() => {
+    const saved = parseInt(localStorage.getItem('breakDurationSeconds'), 10);
+    return Number.isFinite(saved) && saved > 0 ? saved : 60;
+  });
   const [selectedCollections, setSelectedCollections] = useState([]);
   const [tagsInclude, setTagsInclude] = useState('');
   const [tagsExclude, setTagsExclude] = useState('');
@@ -37,6 +46,11 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
       if (savedTagsInclude) setTagsInclude(savedTagsInclude);
       if (savedTagsExclude) setTagsExclude(savedTagsExclude);
       setAutoplay(localStorage.getItem('autoplay') === 'true');
+      setBreakEnabled(localStorage.getItem('breakEnabled') === 'true');
+      const savedBreakEvery = parseInt(localStorage.getItem('breakEveryMinutes'), 10);
+      const savedBreakDuration = parseInt(localStorage.getItem('breakDurationSeconds'), 10);
+      if (Number.isFinite(savedBreakEvery) && savedBreakEvery > 0) setBreakEveryMinutes(savedBreakEvery);
+      if (Number.isFinite(savedBreakDuration) && savedBreakDuration > 0) setBreakDurationSeconds(savedBreakDuration);
     }
   }, [isOpen]);
 
@@ -70,6 +84,9 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
     localStorage.setItem('filterMode', filterMode);
     localStorage.setItem('debugMode', debugMode.toString());
     localStorage.setItem('autoplay', autoplay.toString());
+    localStorage.setItem('breakEnabled', breakEnabled.toString());
+    localStorage.setItem('breakEveryMinutes', String(breakEveryMinutes > 0 ? breakEveryMinutes : 10));
+    localStorage.setItem('breakDurationSeconds', String(breakDurationSeconds > 0 ? breakDurationSeconds : 60));
     localStorage.setItem('selectedCollections', JSON.stringify(selectedCollections));
     localStorage.setItem('tagsInclude', tagsInclude);
     localStorage.setItem('tagsExclude', tagsExclude);
@@ -82,6 +99,9 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
         filterMode,
         debugMode,
         autoplay,
+        breakEnabled,
+        breakEveryMinutes: breakEveryMinutes > 0 ? breakEveryMinutes : 10,
+        breakDurationSeconds: breakDurationSeconds > 0 ? breakDurationSeconds : 60,
         selectedCollections,
         tagsInclude,
         tagsExclude
@@ -241,57 +261,112 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
               </div>
             </div>
 
-            {/* Row 4: Autoplay */}
-            <div className="flex items-center gap-3">
-              <label className="text-gray-300 text-sm font-medium">
-                Autoplay
-              </label>
+            <div className="flex items-center justify-between gap-4 pt-2">
+              <div className="flex items-center gap-6">
+                <div className="flex items-center gap-3">
+                  <label className="text-gray-300 text-sm font-medium">
+                    Debug
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setDebugMode(!debugMode)}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                      debugMode ? 'bg-yellow-500' : 'bg-gray-600'
+                    }`}
+                    aria-pressed={debugMode}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                        debugMode ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <label className="text-gray-300 text-sm font-medium">
+                    Autoplay
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setAutoplay(!autoplay)}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                      autoplay ? 'bg-blue-500' : 'bg-gray-600'
+                    }`}
+                    aria-pressed={autoplay}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                        autoplay ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <label className="text-gray-300 text-sm font-medium">
+                    Break
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setBreakEnabled(!breakEnabled)}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                      breakEnabled ? 'bg-blue-500' : 'bg-gray-600'
+                    }`}
+                    aria-pressed={breakEnabled}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                        breakEnabled ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+
               <button
                 type="button"
-                onClick={() => setAutoplay(!autoplay)}
-                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                  autoplay ? 'bg-blue-500' : 'bg-gray-600'
-                }`}
-                aria-pressed={autoplay}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    autoplay ? 'translate-x-6' : 'translate-x-1'
-                  }`}
-                />
-              </button>
-            </div>
-
-            {/* Row 5: Debug Mode & Add Video */}
-            <div className="flex items-center justify-between pt-2">
-              <div className="flex items-center gap-3">
-                <label className="text-gray-300 text-sm font-medium">
-                  Debug Mode
-                </label>
-                <button
-                  onClick={() => setDebugMode(!debugMode)}
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                    debugMode ? 'bg-yellow-500' : 'bg-gray-600'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                      debugMode ? 'translate-x-6' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
-              </div>
-              <button
                 onClick={() => {
                   if (onOpenNewVideo) onOpenNewVideo();
                   onClose();
                 }}
-                className="px-5 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors flex items-center gap-2"
+                className="px-5 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors flex items-center gap-2 shrink-0"
               >
                 <i className="fa fa-plus"></i>
                 Add Video
               </button>
             </div>
+
+            {breakEnabled && (
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-gray-300 text-sm font-medium mb-2">
+                    Break every (minutes)
+                  </label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min="1"
+                    value={breakEveryMinutes}
+                    onChange={(e) => setBreakEveryMinutes(parseInt(e.target.value, 10) || 0)}
+                    className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-gray-300 text-sm font-medium mb-2">
+                    Break length (seconds)
+                  </label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min="1"
+                    value={breakDurationSeconds}
+                    onChange={(e) => setBreakDurationSeconds(parseInt(e.target.value, 10) || 0)}
+                    className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+            )}
 
             {/* Action Buttons */}
             <div className="flex gap-3 pt-4 border-t border-gray-700">

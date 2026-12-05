@@ -7,7 +7,7 @@ import PasswordPopup from './components/PasswordPopup';
 import { pickNextVideo } from './nextVideo';
 
 function App() {
-  const version = 'v5.0';
+  const version = 'v5.2';
   const [currentView, setCurrentView] = useState('catalog');
   const [currentVideo, setCurrentVideo] = useState({ url: null, cover: null, id: null, collection: null, autoPlay: false });
   const [catalogVideos, setCatalogVideos] = useState([]);
@@ -20,6 +20,15 @@ function App() {
   const [languageMode, setLanguageMode] = useState(() => localStorage.getItem('languageMode') || 't');
   const [debugMode, setDebugMode] = useState(() => localStorage.getItem('debugMode') === 'true');
   const [autoplay, setAutoplay] = useState(() => localStorage.getItem('autoplay') === 'true');
+  const [breakEnabled, setBreakEnabled] = useState(() => localStorage.getItem('breakEnabled') === 'true');
+  const [breakEveryMinutes, setBreakEveryMinutes] = useState(() => {
+    const saved = parseInt(localStorage.getItem('breakEveryMinutes'), 10);
+    return Number.isFinite(saved) && saved > 0 ? saved : 10;
+  });
+  const [breakDurationSeconds, setBreakDurationSeconds] = useState(() => {
+    const saved = parseInt(localStorage.getItem('breakDurationSeconds'), 10);
+    return Number.isFinite(saved) && saved > 0 ? saved : 60;
+  });
   
   const [showVideoPopup, setShowVideoPopup] = useState(false);
   const [videoPopupMode, setVideoPopupMode] = useState('new');
@@ -102,6 +111,8 @@ function App() {
         if (newValue !== autoplay) {
           setAutoplay(newValue);
         }
+      } else if (e.key === 'breakEnabled' || e.key === 'breakEveryMinutes' || e.key === 'breakDurationSeconds') {
+        handleCustomStorageChange();
       }
     };
 
@@ -112,11 +123,21 @@ function App() {
       const newLanguageMode = localStorage.getItem('languageMode') || 't';
       const newDebugMode = localStorage.getItem('debugMode') === 'true';
       const newAutoplay = localStorage.getItem('autoplay') === 'true';
+      const newBreakEnabled = localStorage.getItem('breakEnabled') === 'true';
+      const newBreakEvery = parseInt(localStorage.getItem('breakEveryMinutes'), 10);
+      const newBreakDuration = parseInt(localStorage.getItem('breakDurationSeconds'), 10);
       
       if (newFilterMode !== filterMode) setFilterMode(newFilterMode);
       if (newLanguageMode !== languageMode) setLanguageMode(newLanguageMode);
       if (newDebugMode !== debugMode) setDebugMode(newDebugMode);
       if (newAutoplay !== autoplay) setAutoplay(newAutoplay);
+      if (newBreakEnabled !== breakEnabled) setBreakEnabled(newBreakEnabled);
+      if (Number.isFinite(newBreakEvery) && newBreakEvery > 0 && newBreakEvery !== breakEveryMinutes) {
+        setBreakEveryMinutes(newBreakEvery);
+      }
+      if (Number.isFinite(newBreakDuration) && newBreakDuration > 0 && newBreakDuration !== breakDurationSeconds) {
+        setBreakDurationSeconds(newBreakDuration);
+      }
     };
     
     window.addEventListener('localStorageChange', handleCustomStorageChange);
@@ -125,7 +146,7 @@ function App() {
       window.removeEventListener('storage', handleStorageChange);
       window.removeEventListener('localStorageChange', handleCustomStorageChange);
     };
-  }, [filterMode, languageMode, debugMode, autoplay]);
+  }, [filterMode, languageMode, debugMode, autoplay, breakEnabled, breakEveryMinutes, breakDurationSeconds]);
 
   const handleVideosLoaded = useCallback((videos) => {
     setCatalogVideos(videos);
@@ -220,6 +241,9 @@ function App() {
     setLanguageMode(settings.languageMode);
     setDebugMode(settings.debugMode);
     setAutoplay(!!settings.autoplay);
+    setBreakEnabled(!!settings.breakEnabled);
+    if (settings.breakEveryMinutes > 0) setBreakEveryMinutes(settings.breakEveryMinutes);
+    if (settings.breakDurationSeconds > 0) setBreakDurationSeconds(settings.breakDurationSeconds);
     
     // Actualizar tiempo si viene en settings
     if (settings.timeMinutes && settings.timeMinutes > 0) {
@@ -307,7 +331,7 @@ function App() {
       </div>
 
       <div className={`absolute top-[10px] text-white text-sm ${currentView === 'player' ? 'right-[100px]' : 'right-[30px]'}`}>
-        v{version}
+        {version}
       </div>
 
       {currentView === 'catalog' ? (
@@ -323,6 +347,9 @@ function App() {
           videoCover={currentVideo.cover}
           autoPlay={currentVideo.autoPlay}
           autoplayEnabled={autoplay}
+          breakEnabled={breakEnabled}
+          breakEveryMinutes={breakEveryMinutes}
+          breakDurationSeconds={breakDurationSeconds}
           onNext={playNext}
           onBack={handleBackToCatalog}
           timeLeft={timeLeft}
