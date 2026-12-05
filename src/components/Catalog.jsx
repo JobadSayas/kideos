@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
+import { getYouTubeThumbnail } from '../youtube';
 
-const Catalog = ({ onVideoSelect, userType, onEditVideo }) => {
+const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded }) => {
   const [loadedImages, setLoadedImages] = useState({});
   const [groupedVideos, setGroupedVideos] = useState({});
   const [groupedVideosRandomOrder, setGroupedVideosRandomOrder] = useState([]);
@@ -141,6 +142,10 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => {
   }, [paramsVersion, fetchVideos]);
 
   useEffect(() => {
+    if (onVideosLoaded) onVideosLoaded(allVideos);
+  }, [allVideos, onVideosLoaded]);
+
+  useEffect(() => {
     const handleStorageChange = (e) => {
       if (e.key === 'filterMode' || e.key === 'languageMode' || e.key === 'debugMode' || 
           e.key === 'selectedCollections' || e.key === 'tagsInclude' || e.key === 'tagsExclude') {
@@ -177,15 +182,18 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => {
   }, []);
 
   useEffect(() => {
-    const params = getCurrentParams();
-    
     allVideos.forEach((video) => {
-      const imageToLoad = params.filterMode === 'm' && video.album ? video.album : video.cover;
+      const thumbnail = getYouTubeThumbnail(video.url);
+      if (!thumbnail) {
+        setLoadedImages(prev => ({ ...prev, [video.id]: false }));
+        return;
+      }
+
       const img = new Image();
-      img.src = `/covers/${imageToLoad}.png`;
+      img.src = thumbnail;
       img.onload = () => setLoadedImages(prev => ({ ...prev, [video.id]: true }));
       img.onerror = () => {
-        console.error(`Error loading: /covers/${imageToLoad}.png`);
+        console.error(`Error loading: ${thumbnail}`);
         setLoadedImages(prev => ({ ...prev, [video.id]: false }));
       };
     });
@@ -193,30 +201,16 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => {
 
   const currentParams = getCurrentParams();
 
-  const getImageToShow = (video) => {
-    if (currentParams.filterMode === 'm' && video.album) {
-      return `/covers/${video.album}.png`;
-    }
-    return `/covers/${video.cover}.png`;
-  };
+  const getImageToShow = (video) => getYouTubeThumbnail(video.url);
 
-  const getImageAlt = (video) => {
-    if (currentParams.filterMode === 'm' && video.album) {
-      return `${video.album} (álbum)`;
-    }
-    return video.cover;
-  };
+  const getImageAlt = (video) => video.cover || 'Video';
 
   const getImageContainerClass = () => {
-    return currentParams.filterMode === 'm' 
-      ? "relative aspect-square overflow-hidden rounded-lg"
-      : "relative aspect-video overflow-hidden rounded-lg";
+    return "relative aspect-video overflow-hidden rounded-lg";
   };
 
   const getGridClass = () => {
-    return currentParams.filterMode === 'm' 
-      ? "grid grid-cols-3 sm:grid-cols-5 md:grid-cols-8 gap-4"
-      : "grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-4";
+    return "grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-4";
   };
 
   const getImageFilterClass = () => {
@@ -358,19 +352,21 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => {
             {recommendedVideos.map((video, index) => (
               <div key={`recommended-${video.id || index}`} className="relative">
                 <div 
-                  onClick={() => onVideoSelect(video.url, video.cover)}
+                  onClick={() => onVideoSelect(video)}
                   className={`${getImageContainerClass()} cursor-pointer`}
                 >
-                  <img
-                    className={`w-full h-full object-cover ${getImageFilterClass()} ${loadedImages[video.id] === false ? 'hidden' : ''}`}
-                    src={getImageToShow(video)}
-                    alt={getImageAlt(video)}
-                    onError={(e) => {
-                      e.target.style.display = 'none';
-                      setLoadedImages(prev => ({ ...prev, [video.id]: false }));
-                    }}
-                  />
-                  {loadedImages[video.id] === false && (
+                  {getImageToShow(video) && (
+                    <img
+                      className={`w-full h-full object-cover ${getImageFilterClass()} ${loadedImages[video.id] === false ? 'hidden' : ''}`}
+                      src={getImageToShow(video)}
+                      alt={getImageAlt(video)}
+                      onError={(e) => {
+                        e.target.style.display = 'none';
+                        setLoadedImages(prev => ({ ...prev, [video.id]: false }));
+                      }}
+                    />
+                  )}
+                  {(!getImageToShow(video) || loadedImages[video.id] === false) && (
                     <div className="w-full h-full bg-gray-800 flex items-center justify-center">
                       <span className="text-gray-400 text-sm">Imagen no disponible</span>
                     </div>
@@ -428,19 +424,21 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo }) => {
             {collectionVideos.map((video, index) => (
               <div key={`${collection}-${video.id || index}`} className="relative">
                 <div 
-                  onClick={() => onVideoSelect(video.url, video.cover)}
+                  onClick={() => onVideoSelect(video)}
                   className={`${getImageContainerClass()} cursor-pointer`}
                 >
-                  <img
-                    className={`w-full h-full object-cover ${getImageFilterClass()} ${loadedImages[video.id] === false ? 'hidden' : ''}`}
-                    src={getImageToShow(video)}
-                    alt={getImageAlt(video)}
-                    onError={(e) => {
-                      e.target.style.display = 'none';
-                      setLoadedImages(prev => ({ ...prev, [video.id]: false }));
-                    }}
-                  />
-                  {loadedImages[video.id] === false && (
+                  {getImageToShow(video) && (
+                    <img
+                      className={`w-full h-full object-cover ${getImageFilterClass()} ${loadedImages[video.id] === false ? 'hidden' : ''}`}
+                      src={getImageToShow(video)}
+                      alt={getImageAlt(video)}
+                      onError={(e) => {
+                        e.target.style.display = 'none';
+                        setLoadedImages(prev => ({ ...prev, [video.id]: false }));
+                      }}
+                    />
+                  )}
+                  {(!getImageToShow(video) || loadedImages[video.id] === false) && (
                     <div className="w-full h-full bg-gray-800 flex items-center justify-center">
                       <span className="text-gray-400 text-sm">Imagen no disponible</span>
                     </div>

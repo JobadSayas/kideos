@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import { getYouTubeVideoId } from '../youtube';
 
-const VideoPlayer = ({ url, videoCover, onBack, timeLeft, setIsTimerRunning, filterMode }) => {
+const VideoPlayer = ({ url, videoCover, autoPlay, autoplayEnabled, onNext, onBack, timeLeft, setIsTimerRunning, filterMode }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const playerRef = useRef(null);
   const [apiCalled, setApiCalled] = useState(false);
+  const playbackRef = useRef({});
+  const endedLockRef = useRef(false);
+  const playerGenerationRef = useRef(0);
+
+  playbackRef.current = { autoplayEnabled, timeLeft, onNext };
 
   // Calcular opacidad del layer durante el último minuto (60 segundos)
   const getLayerOpacity = () => {
@@ -112,13 +118,27 @@ const VideoPlayer = ({ url, videoCover, onBack, timeLeft, setIsTimerRunning, fil
   }, [timeLeft, isPlaying, setIsTimerRunning]);
 
   useEffect(() => {
-    const handleStateChange = (event) => {
-      const newIsPlaying = event.data === window.YT.PlayerState.PLAYING;
-      setIsPlaying(newIsPlaying);
-      setIsTimerRunning(newIsPlaying);
+    const generation = ++playerGenerationRef.current;
+    endedLockRef.current = false;
 
-      if (newIsPlaying) {
+    const handleStateChange = (event) => {
+      if (generation !== playerGenerationRef.current) return;
+
+      const playing = event.data === window.YT.PlayerState.PLAYING;
+      const ended = event.data === window.YT.PlayerState.ENDED;
+      setIsPlaying(playing);
+      setIsTimerRunning(playing);
+
+      if (playing) {
         registerVideoPlay();
+      }
+
+      if (ended && !endedLockRef.current) {
+        endedLockRef.current = true;
+        const playback = playbackRef.current;
+        if (playback.autoplayEnabled && playback.timeLeft > 0) {
+          playback.onNext();
+        }
       }
     };
 
@@ -127,12 +147,12 @@ const VideoPlayer = ({ url, videoCover, onBack, timeLeft, setIsTimerRunning, fil
         playerRef.current.destroy();
       }
 
-      const videoId = url.split('/embed/')[1]?.split('?')[0] || '';
+      const videoId = getYouTubeVideoId(url);
       
       playerRef.current = new window.YT.Player('player', {
         videoId: videoId,
         playerVars: {
-          autoplay: 0,
+          autoplay: autoPlay ? 1 : 0,
           controls: 0,
           disablekb: 1,
           modestbranding: 1,
@@ -144,12 +164,14 @@ const VideoPlayer = ({ url, videoCover, onBack, timeLeft, setIsTimerRunning, fil
         },
         events: {
           onReady: (event) => {
-            // Establecer volumen inicial
             event.target.setVolume(volume);
             
             event.target.setOption('captions', 'off');
             event.target.setOption('subtitles', 'off');
             event.target.unloadModule('captions');
+            if (autoPlay) {
+              event.target.playVideo();
+            }
             setTimeout(() => {
               const ccButton = document.querySelector('.ytp-subtitles-button');
               if (ccButton) ccButton.remove();
@@ -172,11 +194,13 @@ const VideoPlayer = ({ url, videoCover, onBack, timeLeft, setIsTimerRunning, fil
     }
 
     return () => {
+      playerGenerationRef.current += 1;
       if (playerRef.current) {
         playerRef.current.destroy();
+        playerRef.current = null;
       }
     };
-  }, [url]);
+  }, [url, autoPlay]);
 
   const togglePlay = () => {
     if (!playerRef.current) return;
@@ -242,6 +266,15 @@ const VideoPlayer = ({ url, videoCover, onBack, timeLeft, setIsTimerRunning, fil
         />
       </div>
       
+      <button
+        onClick={onNext}
+        disabled={timeLeft <= 0}
+        title="Siguiente video"
+        className="fixed top-6 right-6 z-[60] px-6 py-2 text-white rounded-full w-[60px] h-[60px] flex justify-center items-center border-[3px] border-white bg-black bg-opacity-70 hover:bg-opacity-90 transition-all disabled:opacity-50"
+      >
+        <i className="fa-solid fa-arrow-right text-2xl" />
+      </button>
+
       {/* Controles flotantes - Agrupados en la izquierda */}
       <div className="fixed bottom-6 left-6 z-40 flex items-center gap-3">
        

@@ -1,4 +1,17 @@
 import { useState, useEffect, useRef } from 'react';
+import { getYouTubeThumbnail } from '../youtube';
+
+const LAST_VIDEO_LANGUAGE_KEY = 'lastNewVideoLanguage';
+const LAST_VIDEO_COLLECTION_KEY = 'lastNewVideoCollection';
+
+const rememberNewVideoChoice = (language, collection) => {
+  if (language) {
+    localStorage.setItem(LAST_VIDEO_LANGUAGE_KEY, language);
+  }
+  if (collection && collection.trim()) {
+    localStorage.setItem(LAST_VIDEO_COLLECTION_KEY, collection.trim());
+  }
+};
 
 const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
   // Función para extraer la URL del src del iframe
@@ -47,8 +60,8 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
       id: null,
       url: '',
       cover: '',
-      collection: '',
-      language: 'ES',
+      collection: localStorage.getItem(LAST_VIDEO_COLLECTION_KEY) || '',
+      language: localStorage.getItem(LAST_VIDEO_LANGUAGE_KEY) || 'ES',
       description: '',
       tags: '',
       music: false,
@@ -62,8 +75,7 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [copiedAlbum, setCopiedAlbum] = useState(false);
+  const [thumbnailFailed, setThumbnailFailed] = useState(false);
   
   // Estados para el componente de colecciones
   const [collections, setCollections] = useState([]);
@@ -89,8 +101,7 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
     
     setError(null);
     setSuccess(false);
-    setCopied(false);
-    setCopiedAlbum(false);
+    setThumbnailFailed(false);
     setShowCollectionsDropdown(false);
   }, [mode, videoData]);
 
@@ -124,31 +135,6 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
-
-  // Generar cover y album cuando cambia la colección (solo en modo new)
-  useEffect(() => {
-    if (mode === 'new' && formData.collection.trim()) {
-      const newCover = generateCoverName(formData.collection);
-      const newAlbum = generateAlbumName(newCover);
-      
-      setFormData(prev => ({
-        ...prev,
-        cover: newCover,
-        album: formData.music ? newAlbum : ''
-      }));
-    }
-  }, [formData.collection, mode]);
-
-  // Generar album cuando cambia el cover (solo en modo new con music activado)
-  useEffect(() => {
-    if (mode === 'new' && formData.music && formData.cover.trim()) {
-      const newAlbum = generateAlbumName(formData.cover);
-      setFormData(prev => ({
-        ...prev,
-        album: newAlbum
-      }));
-    }
-  }, [formData.cover, formData.music, mode]);
 
   // Función para obtener colecciones desde API o cache
   const fetchCollections = async () => {
@@ -198,6 +184,7 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
     setIframeInput(value);
     
     const extractedUrl = extractSrcFromIframe(value);
+    setThumbnailFailed(false);
     setFormData(prev => ({
       ...prev,
       url: extractedUrl
@@ -212,17 +199,6 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
       ...formData,
       collection: value
     };
-    
-    // Si está en modo new, generar cover
-    if (mode === 'new' && value.trim()) {
-      const newCover = generateCoverName(value);
-      newFormData.cover = newCover;
-      
-      // Si music está activado, también generar album
-      if (newFormData.music) {
-        newFormData.album = generateAlbumName(newCover);
-      }
-    }
     
     setFormData(newFormData);
     
@@ -256,18 +232,10 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
       collection: collection
     };
     
-    // Si está en modo new, generar cover
-    if (mode === 'new' && collection.trim()) {
-      const newCover = generateCoverName(collection);
-      newFormData.cover = newCover;
-      
-      // Si music está activado, también generar album
-      if (newFormData.music) {
-        newFormData.album = generateAlbumName(newCover);
-      }
-    }
-    
     setFormData(newFormData);
+    if (mode === 'new') {
+      rememberNewVideoChoice(null, collection);
+    }
     setShowCollectionsDropdown(false);
     
     // Enfocar el input para continuar
@@ -285,14 +253,12 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
       [name]: type === 'checkbox' ? checked : value
     };
     
-    // Si es checkbox de music y se activa en modo new
-    if (name === 'music' && checked && mode === 'new' && formData.cover.trim()) {
-      newFormData.album = generateAlbumName(formData.cover);
-    }
-    
-    // Si es checkbox de music y se desactiva, limpiar album
     if (name === 'music' && !checked) {
       newFormData.album = '';
+    }
+
+    if (mode === 'new' && name === 'language') {
+      rememberNewVideoChoice(value, null);
     }
     
     setFormData(newFormData);
@@ -304,41 +270,11 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
       setError('La URL es requerida');
       return false;
     }
-    if (!formData.cover.trim()) {
-      setError('El cover es requerido');
-      return false;
-    }
     if (!formData.collection.trim()) {
       setError('La colección es requerida');
       return false;
     }
     return true;
-  };
-
-  // Copiar cover al portapapeles
-  const handleCopyCover = async () => {
-    if (!formData.cover.trim()) return;
-    
-    try {
-      await navigator.clipboard.writeText(formData.cover);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error('Error al copiar al portapapeles:', err);
-    }
-  };
-
-  // Copiar album al portapapeles
-  const handleCopyAlbum = async () => {
-    if (!formData.album.trim()) return;
-    
-    try {
-      await navigator.clipboard.writeText(formData.album);
-      setCopiedAlbum(true);
-      setTimeout(() => setCopiedAlbum(false), 2000);
-    } catch (err) {
-      console.error('Error al copiar al portapapeles:', err);
-    }
   };
 
   // Forzar refresco de colecciones
@@ -364,8 +300,11 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
         ? 'https://videokids.visssible.com/backend/new-video.php'
         : 'https://videokids.visssible.com/backend/edit-video.php';
 
+      const cover = formData.cover.trim() || generateCoverName(formData.collection);
       const dataToSend = {
         ...formData,
+        cover,
+        album: formData.music ? (formData.album.trim() || generateAlbumName(cover)) : '',
         music: formData.music ? 1 : 0
       };
 
@@ -383,6 +322,9 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
 
       if (result.success) {
         console.log('✅ Video guardado exitosamente:', result);
+        if (mode === 'new') {
+          rememberNewVideoChoice(formData.language, formData.collection);
+        }
         setSuccess(true);
         
         // Actualizar cache de colecciones si es nueva colección
@@ -479,12 +421,6 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
                 rows="3"
                 className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white focus:outline-none focus:border-blue-500 resize-none font-mono text-sm"
               />
-              {formData.url && (
-                <div className="mt-2 p-2 bg-gray-800 border border-gray-700 rounded">
-                  <p className="text-gray-400 text-xs mb-1">URL extraída:</p>
-                  <p className="text-green-300 text-sm font-mono break-all">{formData.url}</p>
-                </div>
-              )}
             </div>
 
             {/* Línea 2: Música checkbox */}
@@ -502,10 +438,10 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
               </label>
             </div>
 
-            {/* Línea 3: Colección, Cover, Album */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Línea 3: Colección y miniatura */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
               {/* Colección con dropdown personalizado */}
-              <div className="relative" ref={dropdownRef}>
+              <div className="relative md:col-span-2" ref={dropdownRef}>
                 <label className="block text-gray-300 text-sm font-medium mb-1">
                   Colección <span className="text-red-500">*</span>
                   <button
@@ -584,89 +520,23 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
                 )}
               </div>
 
-              {/* Cover */}
               <div>
                 <label className="block text-gray-300 text-sm font-medium mb-1">
-                  Cover <span className="text-red-500">*</span>
+                  Miniatura
                 </label>
-                {mode === 'new' ? (
-                  <div>
-                    <button
-                      type="button"
-                      onClick={handleCopyCover}
-                      disabled={!formData.cover.trim()}
-                      className={`w-full px-3 py-2 border rounded flex items-center justify-center gap-2 transition-colors ${
-                        formData.cover.trim() 
-                          ? 'bg-blue-600 hover:bg-blue-700 border-blue-700 text-white cursor-pointer' 
-                          : 'bg-gray-800 border-gray-700 text-gray-500 cursor-not-allowed'
-                      }`}
-                    >
-                      {copied ? (
-                        <>
-                          <i className="fa fa-check text-green-400"></i>
-                          ¡Copiado!
-                        </>
-                      ) : (
-                        <>
-                          <i className="fa fa-copy"></i>
-                          {formData.cover || 'Ingresa colección'}
-                        </>
-                      )}
-                    </button>
-                  </div>
-                ) : (
-                  <input
-                    type="text"
-                    value={formData.cover}
-                    disabled
-                    className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-gray-400 cursor-not-allowed"
+                {getYouTubeThumbnail(formData.url) && !thumbnailFailed ? (
+                  <img
+                    src={getYouTubeThumbnail(formData.url)}
+                    alt="Miniatura del video"
+                    className="w-full aspect-video object-cover rounded border border-gray-700"
+                    onError={() => setThumbnailFailed(true)}
                   />
+                ) : (
+                  <div className="w-full aspect-video bg-gray-800 border border-gray-700 rounded flex items-center justify-center text-gray-500 text-xs text-center px-2">
+                    {formData.url ? 'Miniatura no disponible' : 'Pega la URL del video'}
+                  </div>
                 )}
               </div>
-
-              {/* Album (solo si música es true) */}
-              {formData.music && (
-                <div>
-                  <label className="block text-gray-300 text-sm font-medium mb-1">
-                    Álbum
-                  </label>
-                  {mode === 'new' ? (
-                    <div>
-                      <button
-                        type="button"
-                        onClick={handleCopyAlbum}
-                        disabled={!formData.album.trim()}
-                        className={`w-full px-3 py-2 border rounded flex items-center justify-center gap-2 transition-colors ${
-                          formData.album.trim() 
-                            ? 'bg-purple-600 hover:bg-purple-700 border-purple-700 text-white cursor-pointer' 
-                            : 'bg-gray-800 border-gray-700 text-gray-500 cursor-not-allowed'
-                        }`}
-                      >
-                        {copiedAlbum ? (
-                          <>
-                            <i className="fa fa-check text-green-400"></i>
-                            ¡Copiado!
-                          </>
-                        ) : (
-                          <>
-                            <i className="fa fa-copy"></i>
-                            {formData.album || 'Generando...'}
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  ) : (
-                    <input
-                      type="text"
-                      name="album"
-                      value={formData.album}
-                      onChange={handleInputChange}
-                      placeholder="nombre-album"
-                      className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white focus:outline-none focus:border-blue-500"
-                    />
-                  )}
-                </div>
-              )}
             </div>
 
             {/* Línea 4: Idioma y Descripción */}

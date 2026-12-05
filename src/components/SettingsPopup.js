@@ -10,6 +10,7 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
   const [languageMode, setLanguageMode] = useState(() => localStorage.getItem('languageMode') || 't');
   const [filterMode, setFilterMode] = useState(() => localStorage.getItem('filterMode') || 'v');
   const [debugMode, setDebugMode] = useState(() => localStorage.getItem('debugMode') === 'true');
+  const [autoplay, setAutoplay] = useState(() => localStorage.getItem('autoplay') === 'true');
   const [selectedCollections, setSelectedCollections] = useState([]);
   const [tagsInclude, setTagsInclude] = useState('');
   const [tagsExclude, setTagsExclude] = useState('');
@@ -35,6 +36,7 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
       if (savedCollections) setSelectedCollections(JSON.parse(savedCollections));
       if (savedTagsInclude) setTagsInclude(savedTagsInclude);
       if (savedTagsExclude) setTagsExclude(savedTagsExclude);
+      setAutoplay(localStorage.getItem('autoplay') === 'true');
     }
   }, [isOpen]);
 
@@ -67,6 +69,7 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
     localStorage.setItem('languageMode', languageMode);
     localStorage.setItem('filterMode', filterMode);
     localStorage.setItem('debugMode', debugMode.toString());
+    localStorage.setItem('autoplay', autoplay.toString());
     localStorage.setItem('selectedCollections', JSON.stringify(selectedCollections));
     localStorage.setItem('tagsInclude', tagsInclude);
     localStorage.setItem('tagsExclude', tagsExclude);
@@ -78,6 +81,7 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
         languageMode,
         filterMode,
         debugMode,
+        autoplay,
         selectedCollections,
         tagsInclude,
         tagsExclude
@@ -237,7 +241,28 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
               </div>
             </div>
 
-            {/* Row 4: Debug Mode & Add Video */}
+            {/* Row 4: Autoplay */}
+            <div className="flex items-center gap-3">
+              <label className="text-gray-300 text-sm font-medium">
+                Autoplay
+              </label>
+              <button
+                type="button"
+                onClick={() => setAutoplay(!autoplay)}
+                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                  autoplay ? 'bg-blue-500' : 'bg-gray-600'
+                }`}
+                aria-pressed={autoplay}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                    autoplay ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* Row 5: Debug Mode & Add Video */}
             <div className="flex items-center justify-between pt-2">
               <div className="flex items-center gap-3">
                 <label className="text-gray-300 text-sm font-medium">

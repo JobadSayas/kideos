@@ -1,14 +1,17 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import VideoPlayer from './components/VideoPlayer';
 import Catalog from './components/Catalog';
 import NewEditPopup from './components/NewEditPopup';
 import SettingsPopup from './components/SettingsPopup';
 import PasswordPopup from './components/PasswordPopup';
+import { pickNextVideo } from './nextVideo';
 
 function App() {
-  const version = 'v4.2.0';
+  const version = 'v5.0';
   const [currentView, setCurrentView] = useState('catalog');
-  const [currentVideo, setCurrentVideo] = useState({ url: null, cover: null });
+  const [currentVideo, setCurrentVideo] = useState({ url: null, cover: null, id: null, collection: null, autoPlay: false });
+  const [catalogVideos, setCatalogVideos] = useState([]);
+  const [playedIds, setPlayedIds] = useState([]);
   const [timeLeft, setTimeLeft] = useState(45 * 60);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const [userType, setUserType] = useState('');
@@ -16,6 +19,7 @@ function App() {
   const [filterMode, setFilterMode] = useState(() => localStorage.getItem('filterMode') || 'v');
   const [languageMode, setLanguageMode] = useState(() => localStorage.getItem('languageMode') || 't');
   const [debugMode, setDebugMode] = useState(() => localStorage.getItem('debugMode') === 'true');
+  const [autoplay, setAutoplay] = useState(() => localStorage.getItem('autoplay') === 'true');
   
   const [showVideoPopup, setShowVideoPopup] = useState(false);
   const [videoPopupMode, setVideoPopupMode] = useState('new');
@@ -93,6 +97,11 @@ function App() {
         if (newValue !== debugMode) {
           setDebugMode(newValue);
         }
+      } else if (e.key === 'autoplay') {
+        const newValue = localStorage.getItem('autoplay') === 'true';
+        if (newValue !== autoplay) {
+          setAutoplay(newValue);
+        }
       }
     };
 
@@ -102,10 +111,12 @@ function App() {
       const newFilterMode = localStorage.getItem('filterMode') || 'v';
       const newLanguageMode = localStorage.getItem('languageMode') || 't';
       const newDebugMode = localStorage.getItem('debugMode') === 'true';
+      const newAutoplay = localStorage.getItem('autoplay') === 'true';
       
       if (newFilterMode !== filterMode) setFilterMode(newFilterMode);
       if (newLanguageMode !== languageMode) setLanguageMode(newLanguageMode);
       if (newDebugMode !== debugMode) setDebugMode(newDebugMode);
+      if (newAutoplay !== autoplay) setAutoplay(newAutoplay);
     };
     
     window.addEventListener('localStorageChange', handleCustomStorageChange);
@@ -114,14 +125,47 @@ function App() {
       window.removeEventListener('storage', handleStorageChange);
       window.removeEventListener('localStorageChange', handleCustomStorageChange);
     };
-  }, [filterMode, languageMode, debugMode]);
+  }, [filterMode, languageMode, debugMode, autoplay]);
 
-  const handleVideoSelect = (videoUrl, videoCover) => {
-    if (timeLeft > 0) {
-      setCurrentVideo({ url: videoUrl, cover: videoCover });
+  const handleVideosLoaded = useCallback((videos) => {
+    setCatalogVideos(videos);
+  }, []);
+
+  const handleVideoSelect = (video) => {
+    if (timeLeft > 0 && video) {
+      setPlayedIds(video.id != null ? [video.id] : []);
+      setCurrentVideo({
+        url: video.url,
+        cover: video.cover,
+        id: video.id,
+        collection: video.collection,
+        autoPlay: false
+      });
       setCurrentView('player');
     }
   };
+
+  const playNext = useCallback(() => {
+    if (timeLeft <= 0) return;
+
+    const result = pickNextVideo(currentVideo, catalogVideos, playedIds);
+    if (!result) return;
+
+    setPlayedIds((previous) => {
+      if (result.exhausted) return [result.video.id];
+      const nextIds = new Set(previous);
+      if (currentVideo.id != null) nextIds.add(currentVideo.id);
+      nextIds.add(result.video.id);
+      return [...nextIds];
+    });
+    setCurrentVideo({
+      url: result.video.url,
+      cover: result.video.cover,
+      id: result.video.id,
+      collection: result.video.collection,
+      autoPlay: true
+    });
+  }, [timeLeft, currentVideo, catalogVideos, playedIds]);
 
   const handleBackToCatalog = () => {
     setCurrentView('catalog');
@@ -175,6 +219,7 @@ function App() {
     setFilterMode(settings.filterMode);
     setLanguageMode(settings.languageMode);
     setDebugMode(settings.debugMode);
+    setAutoplay(!!settings.autoplay);
     
     // Actualizar tiempo si viene en settings
     if (settings.timeMinutes && settings.timeMinutes > 0) {
@@ -261,7 +306,7 @@ function App() {
         )}
       </div>
 
-      <div className='absolute top-[10px] right-[30px] text-white text-sm'>
+      <div className={`absolute top-[10px] text-white text-sm ${currentView === 'player' ? 'right-[100px]' : 'right-[30px]'}`}>
         v{version}
       </div>
 
@@ -270,16 +315,30 @@ function App() {
           onVideoSelect={handleVideoSelect} 
           userType={userType}
           onEditVideo={openEditVideoPopup}
+          onVideosLoaded={handleVideosLoaded}
         />
       ) : (
         <VideoPlayer 
           url={currentVideo.url}
           videoCover={currentVideo.cover}
+          autoPlay={currentVideo.autoPlay}
+          autoplayEnabled={autoplay}
+          onNext={playNext}
           onBack={handleBackToCatalog}
           timeLeft={timeLeft}
           setIsTimerRunning={setIsTimerRunning}
           filterMode={filterMode}
         />
+      )}
+
+      {debugMode && currentView === 'catalog' && (
+        <button
+          onClick={openNewVideoPopup}
+          className="fixed bottom-6 right-6 z-[60] px-5 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors flex items-center gap-2 shadow-lg"
+        >
+          <i className="fa fa-plus"></i>
+          Add Video
+        </button>
       )}
 
       {showVideoPopup && (
