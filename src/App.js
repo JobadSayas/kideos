@@ -7,7 +7,7 @@ import PasswordPopup from './components/PasswordPopup';
 import { pickNextVideo } from './nextVideo';
 
 function App() {
-  const version = 'v5.2';
+  const version = 'v5.4';
   const [currentView, setCurrentView] = useState('catalog');
   const [currentVideo, setCurrentVideo] = useState({ url: null, cover: null, id: null, collection: null, autoPlay: false });
   const [catalogVideos, setCatalogVideos] = useState([]);
@@ -254,6 +254,10 @@ function App() {
   };
 
   const handleOpenSettings = () => {
+    if (debugMode) {
+      setShowSettingsPopup(true);
+      return;
+    }
     setShowPasswordPopup(true);
   };
 
@@ -317,6 +321,8 @@ function App() {
       <div className={`absolute top-[10px] left-1/2 transform -translate-x-1/2 ${timerColor} text-lg font-bold bg-black bg-opacity-70 px-4 py-1 rounded-full z-50 flex items-center gap-2`}>
         <i className="fa-solid fa-clock"></i>
         <span>{formatTime(timeLeft)}</span>
+        {autoplay && <i className="fa-solid fa-rotate" title="Autoplay"></i>}
+        {breakEnabled && <i className="fa-solid fa-pause" title="Break"></i>}
         <span className={`${getLanguageColor(languageMode)} px-2 py-1 rounded text-xs font-bold`}>
           {getLanguageText(languageMode)}
         </span>

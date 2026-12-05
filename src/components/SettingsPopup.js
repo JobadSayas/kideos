@@ -57,7 +57,7 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
   const fetchCollections = async () => {
     setLoadingCollections(true);
     try {
-      const response = await fetch('https://videokids.visssible.com/backend/get-collections.php');
+      const response = await fetch('https://videokids.efficientfy.com/backend/get-collections.php');
       const result = await response.json();
       if (result.success) {
         setAvailableCollections(result.collections);

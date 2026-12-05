@@ -61,7 +61,7 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded }) => {
       const language = getApiLanguage(languageMode);
       const musicParam = getApiMusicParam(filterMode);
       
-      let apiUrl = `https://videokids.visssible.com/backend/get-videos.php?language=${language}`;
+      let apiUrl = `https://videokids.efficientfy.com/backend/get-videos.php?language=${language}`;
       
       if (musicParam !== null) {
         apiUrl += `&music=${musicParam}`;
@@ -243,7 +243,7 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded }) => {
     console.log(`🗑️ Eliminando video ID: ${video.id}`);
     
     try {
-      const response = await fetch('https://videokids.visssible.com/backend/delete-video.php', {
+      const response = await fetch('https://videokids.efficientfy.com/backend/delete-video.php', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

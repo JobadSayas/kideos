@@ -62,7 +62,7 @@ const VideoPlayer = ({
 
     try {
       const response = await axios.post(
-        'https://videokids.visssible.com/backend/insert-history.php',
+        'https://videokids.efficientfy.com/backend/insert-history.php',
         { videoName: videoCover },
         {
           headers: {

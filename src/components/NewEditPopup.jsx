@@ -158,7 +158,7 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
     // Si no hay cache o expiró, hacer fetch
     setLoadingCollections(true);
     try {
-      const response = await fetch('https://videokids.visssible.com/backend/get-collections.php');
+      const response = await fetch('https://videokids.efficientfy.com/backend/get-collections.php');
       const result = await response.json();
       
       if (result.success) {
@@ -297,8 +297,8 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
 
     try {
       const apiUrl = mode === 'new' 
-        ? 'https://videokids.visssible.com/backend/new-video.php'
-        : 'https://videokids.visssible.com/backend/edit-video.php';
+        ? 'https://videokids.efficientfy.com/backend/new-video.php'
+        : 'https://videokids.efficientfy.com/backend/edit-video.php';
 
       const cover = formData.cover.trim() || generateCoverName(formData.collection);
       const dataToSend = {
