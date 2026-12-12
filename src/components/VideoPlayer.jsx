@@ -9,6 +9,7 @@ const VideoPlayer = ({
   videoCover,
   autoPlay,
   autoplayEnabled,
+  liveMode,
   onNext,
   onBack,
   timeLeft,
@@ -17,7 +18,7 @@ const VideoPlayer = ({
   breakEnabled,
   breakEveryMinutes,
   breakDurationSeconds,
-  autoplayAfterBreak,
+  pauseAfterBreak = true,
 }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [breakLeft, setBreakLeft] = useState(null);
@@ -110,7 +111,7 @@ const VideoPlayer = ({
     if (!inBreakRef.current) return;
 
     const action = playbackRef.current.breakAction;
-    const shouldPlay = !!playbackRef.current.autoplayAfterBreak;
+    const shouldPlay = playbackRef.current.pauseAfterBreak === false;
     inBreakRef.current = false;
     playbackRef.current.breakAction = null;
     setBreakLeft(null);
@@ -168,7 +169,8 @@ const VideoPlayer = ({
     breakEnabled,
     breakEveryMinutes,
     breakDurationSeconds,
-    autoplayAfterBreak,
+    pauseAfterBreak,
+    liveMode,
     volume,
     startBreak,
     breakAction: playbackRef.current.breakAction,
@@ -301,9 +303,10 @@ const VideoPlayer = ({
         ignoreEndRef.current = true;
         const playback = playbackRef.current;
         if (playback.timeLeft <= 0) return;
+        const continuePlaying = playback.liveMode || playback.autoplayEnabled;
         if (playback.breakEnabled) {
-          playback.startBreak(playback.autoplayEnabled ? 'next' : 'catalog');
-        } else if (playback.autoplayEnabled) {
+          playback.startBreak(continuePlaying ? 'next' : 'catalog');
+        } else if (continuePlaying) {
           playback.onNext();
         }
       }
@@ -481,14 +484,16 @@ const VideoPlayer = ({
         />
       </div>
 
-      <button
-        onClick={handleNext}
-        disabled={timeLeft <= 0}
-        title="Siguiente video"
-        className="fixed top-6 right-6 z-[60] px-6 py-2 text-white rounded-full w-[60px] h-[60px] flex justify-center items-center border-[3px] border-white bg-black bg-opacity-70 hover:bg-opacity-90 transition-all disabled:opacity-50"
-      >
-        <i className="fa-solid fa-arrow-right text-2xl" />
-      </button>
+      {!liveMode && (
+        <button
+          onClick={handleNext}
+          disabled={timeLeft <= 0}
+          title="Siguiente video"
+          className="fixed top-6 right-6 z-[60] px-6 py-2 text-white rounded-full w-[60px] h-[60px] flex justify-center items-center border-[3px] border-white bg-black bg-opacity-70 hover:bg-opacity-90 transition-all disabled:opacity-50"
+        >
+          <i className="fa-solid fa-arrow-right text-2xl" />
+        </button>
+      )}
 
       <div className="fixed bottom-6 left-6 z-40 flex items-center gap-3">
         <button
@@ -499,33 +504,39 @@ const VideoPlayer = ({
           <i className={`text-2xl fa-solid ${isPlaying ? 'fa-pause' : 'fa-play ml-1'}`} />
         </button>
 
-        <button
-          onClick={seekBackward}
-          className="px-4 py-2 text-white rounded-full w-[50px] h-[50px] flex justify-center items-center border-2 border-white bg-black bg-opacity-70 hover:bg-opacity-90 transition-all"
-          disabled={timeLeft <= 0}
-          title="Retroceder 15 segundos"
-        >
-          <i className="fa-solid fa-angles-left text-xl"></i>
-        </button>
+        {!liveMode && (
+          <>
+            <button
+              onClick={seekBackward}
+              className="px-4 py-2 text-white rounded-full w-[50px] h-[50px] flex justify-center items-center border-2 border-white bg-black bg-opacity-70 hover:bg-opacity-90 transition-all"
+              disabled={timeLeft <= 0}
+              title="Retroceder 15 segundos"
+            >
+              <i className="fa-solid fa-angles-left text-xl"></i>
+            </button>
 
-        <button
-          onClick={seekForward}
-          className="px-4 py-2 text-white rounded-full w-[50px] h-[50px] flex justify-center items-center border-2 border-white bg-black bg-opacity-70 hover:bg-opacity-90 transition-all"
-          disabled={timeLeft <= 0}
-          title="Adelantar 15 segundos"
-        >
-          <i className="fa-solid fa-angles-right text-xl"></i>
-        </button>
+            <button
+              onClick={seekForward}
+              className="px-4 py-2 text-white rounded-full w-[50px] h-[50px] flex justify-center items-center border-2 border-white bg-black bg-opacity-70 hover:bg-opacity-90 transition-all"
+              disabled={timeLeft <= 0}
+              title="Adelantar 15 segundos"
+            >
+              <i className="fa-solid fa-angles-right text-xl"></i>
+            </button>
+          </>
+        )}
       </div>
 
-      <div className="fixed bottom-6 right-6 z-40">
-        <button
-          onClick={onBack}
-          className="px-6 py-2 text-white rounded-full w-[60px] h-[60px] flex justify-center items-center border-[3px] border-white bg-black bg-opacity-70 hover:bg-opacity-90 transition-all"
-        >
-          <i className="fa-solid fa-table text-2xl" />
-        </button>
-      </div>
+      {!liveMode && (
+        <div className="fixed bottom-6 right-6 z-40">
+          <button
+            onClick={onBack}
+            className="px-6 py-2 text-white rounded-full w-[60px] h-[60px] flex justify-center items-center border-[3px] border-white bg-black bg-opacity-70 hover:bg-opacity-90 transition-all"
+          >
+            <i className="fa-solid fa-table text-2xl" />
+          </button>
+        </div>
+      )}
 
       {showBreak && (
         <div className="fixed inset-0 bg-black z-[70] flex flex-col items-center justify-center">

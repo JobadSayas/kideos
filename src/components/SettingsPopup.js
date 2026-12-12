@@ -11,8 +11,13 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
   const [filterMode, setFilterMode] = useState(() => localStorage.getItem('filterMode') || 'v');
   const [debugMode, setDebugMode] = useState(() => localStorage.getItem('debugMode') === 'true');
   const [autoplay, setAutoplay] = useState(() => localStorage.getItem('autoplay') === 'true');
+  const [liveMode, setLiveMode] = useState(() => localStorage.getItem('liveMode') === 'true');
   const [breakEnabled, setBreakEnabled] = useState(() => localStorage.getItem('breakEnabled') === 'true');
-  const [autoplayAfterBreak, setAutoplayAfterBreak] = useState(() => localStorage.getItem('autoplayAfterBreak') === 'true');
+  const [pauseAfterBreak, setPauseAfterBreak] = useState(() => {
+    const saved = localStorage.getItem('pauseAfterBreak');
+    if (saved === 'true' || saved === 'false') return saved === 'true';
+    return localStorage.getItem('autoplayAfterBreak') !== 'true';
+  });
   const [breakEveryMinutes, setBreakEveryMinutes] = useState(() => {
     const saved = parseInt(localStorage.getItem('breakEveryMinutes'), 10);
     return Number.isFinite(saved) && saved > 0 ? saved : 10;
@@ -28,6 +33,8 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
   // Estado para colecciones disponibles
   const [availableCollections, setAvailableCollections] = useState([]);
   const [loadingCollections, setLoadingCollections] = useState(false);
+  const [saveError, setSaveError] = useState(null);
+  const [saving, setSaving] = useState(false);
 
   // Cargar colecciones disponibles
   useEffect(() => {
@@ -47,8 +54,12 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
       if (savedTagsInclude) setTagsInclude(savedTagsInclude);
       if (savedTagsExclude) setTagsExclude(savedTagsExclude);
       setAutoplay(localStorage.getItem('autoplay') === 'true');
+      setLiveMode(localStorage.getItem('liveMode') === 'true');
       setBreakEnabled(localStorage.getItem('breakEnabled') === 'true');
-      setAutoplayAfterBreak(localStorage.getItem('autoplayAfterBreak') === 'true');
+      const savedPause = localStorage.getItem('pauseAfterBreak');
+      setPauseAfterBreak(savedPause === 'true' || savedPause === 'false'
+        ? savedPause === 'true'
+        : localStorage.getItem('autoplayAfterBreak') !== 'true');
       const savedBreakEvery = parseInt(localStorage.getItem('breakEveryMinutes'), 10);
       const savedBreakDuration = parseInt(localStorage.getItem('breakDurationSeconds'), 10);
       if (Number.isFinite(savedBreakEvery) && savedBreakEvery > 0) setBreakEveryMinutes(savedBreakEvery);
@@ -71,51 +82,78 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
     }
   };
 
-  const handleSaveSettings = () => {
-    // Guardar time en localStorage (en minutos)
-    if (timeMinutes && timeMinutes > 0) {
-      const timeInSeconds = timeMinutes * 60;
-      localStorage.setItem('timeLimit', timeMinutes.toString());
+  const handleSaveSettings = async () => {
+    const minutes = timeMinutes > 0 ? timeMinutes : 0;
+    const everyMinutes = breakEveryMinutes > 0 ? breakEveryMinutes : 10;
+    const durationSeconds = breakDurationSeconds > 0 ? breakDurationSeconds : 60;
+    const payload = {
+      timeMinutes: minutes,
+      languageMode,
+      filterMode,
+      debugMode,
+      autoplay,
+      liveMode,
+      breakEnabled,
+      pauseAfterBreak,
+      autoplayAfterBreak: !pauseAfterBreak,
+      breakEveryMinutes: everyMinutes,
+      breakDurationSeconds: durationSeconds,
+      selectedCollections,
+      tagsInclude,
+      tagsExclude
+    };
+
+    if (minutes > 0) {
+      const timeInSeconds = minutes * 60;
+      localStorage.setItem('timeLimit', minutes.toString());
       localStorage.setItem('timeLeft', timeInSeconds.toString());
-      const today = new Date().toDateString();
-      localStorage.setItem('lastResetDate', today);
+      localStorage.setItem('lastResetDate', new Date().toDateString());
     }
-    
-    // Guardar otros settings
+
     localStorage.setItem('languageMode', languageMode);
     localStorage.setItem('filterMode', filterMode);
     localStorage.setItem('debugMode', debugMode.toString());
     localStorage.setItem('autoplay', autoplay.toString());
+    localStorage.setItem('liveMode', liveMode.toString());
     localStorage.setItem('breakEnabled', breakEnabled.toString());
-    localStorage.setItem('autoplayAfterBreak', autoplayAfterBreak.toString());
-    localStorage.setItem('breakEveryMinutes', String(breakEveryMinutes > 0 ? breakEveryMinutes : 10));
-    localStorage.setItem('breakDurationSeconds', String(breakDurationSeconds > 0 ? breakDurationSeconds : 60));
+    localStorage.setItem('pauseAfterBreak', pauseAfterBreak.toString());
+    localStorage.setItem('autoplayAfterBreak', (!pauseAfterBreak).toString());
+    localStorage.setItem('breakEveryMinutes', String(everyMinutes));
+    localStorage.setItem('breakDurationSeconds', String(durationSeconds));
     localStorage.setItem('selectedCollections', JSON.stringify(selectedCollections));
     localStorage.setItem('tagsInclude', tagsInclude);
     localStorage.setItem('tagsExclude', tagsExclude);
-    
-    // Notificar cambios
-    if (onSettingsChange) {
-      onSettingsChange({
-        timeMinutes,
-        languageMode,
-        filterMode,
-        debugMode,
-        autoplay,
-        breakEnabled,
-        autoplayAfterBreak,
-        breakEveryMinutes: breakEveryMinutes > 0 ? breakEveryMinutes : 10,
-        breakDurationSeconds: breakDurationSeconds > 0 ? breakDurationSeconds : 60,
-        selectedCollections,
-        tagsInclude,
-        tagsExclude
-      });
-    }
-    
-    // Disparar evento para recargar catálogo
+
+    if (onSettingsChange) onSettingsChange(payload);
     window.dispatchEvent(new CustomEvent('localStorageChange'));
-    
-    onClose();
+
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const response = await fetch('https://videokids.efficientfy.com/backend/save-settings.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json();
+      if (!result.success) {
+        setSaveError(result.error || 'No se pudo guardar en el servidor');
+        return;
+      }
+      if (result.updatedAt) {
+        localStorage.setItem('settingsUpdatedAt', String(result.updatedAt));
+      }
+      if (minutes > 0) {
+        localStorage.setItem('timeLimit', String(minutes));
+        localStorage.setItem('timeLeft', String(minutes * 60));
+      }
+      if (onSettingsChange) onSettingsChange(payload);
+      onClose();
+    } catch (err) {
+      setSaveError('Error de conexión: ' + err.message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleCollectionToggle = (collection) => {
@@ -265,7 +303,7 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
               </div>
             </div>
 
-            <div className="flex items-center gap-6 pt-2 flex-wrap">
+            <div className="flex items-center gap-6 pt-2">
                 <div className="flex items-center gap-3">
                   <label className="text-gray-300 text-sm font-medium">
                     Debug
@@ -308,6 +346,28 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
 
                 <div className="flex items-center gap-3">
                   <label className="text-gray-300 text-sm font-medium">
+                    Live mode
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setLiveMode(!liveMode)}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                      liveMode ? 'bg-blue-500' : 'bg-gray-600'
+                    }`}
+                    aria-pressed={liveMode}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                        liveMode ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+            </div>
+
+            <div className="flex items-center gap-6">
+                <div className="flex items-center gap-3">
+                  <label className="text-gray-300 text-sm font-medium">
                     Break
                   </label>
                   <button
@@ -328,19 +388,19 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
 
                 <div className="flex items-center gap-3">
                   <label className="text-gray-300 text-sm font-medium">
-                    Autoplay after break
+                    Pause after break
                   </label>
                   <button
                     type="button"
-                    onClick={() => setAutoplayAfterBreak(!autoplayAfterBreak)}
+                    onClick={() => setPauseAfterBreak(!pauseAfterBreak)}
                     className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                      autoplayAfterBreak ? 'bg-blue-500' : 'bg-gray-600'
+                      pauseAfterBreak ? 'bg-blue-500' : 'bg-gray-600'
                     }`}
-                    aria-pressed={autoplayAfterBreak}
+                    aria-pressed={pauseAfterBreak}
                   >
                     <span
                       className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                        autoplayAfterBreak ? 'translate-x-6' : 'translate-x-1'
+                        pauseAfterBreak ? 'translate-x-6' : 'translate-x-1'
                       }`}
                     />
                   </button>
@@ -378,6 +438,12 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
               </div>
             )}
 
+            {saveError && (
+              <div className="p-3 bg-red-900 bg-opacity-30 border border-red-700 rounded text-red-300 text-sm">
+                {saveError}
+              </div>
+            )}
+
             {/* Action Buttons */}
             <div className="flex items-center justify-between gap-3 pt-4 border-t border-gray-700">
               <button
@@ -400,9 +466,10 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
                 </button>
                 <button
                   onClick={handleSaveSettings}
-                  className="px-3 py-1.5 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
+                  disabled={saving}
+                  className="px-3 py-1.5 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-50"
                 >
-                  Save Changes
+                  {saving ? 'Saving...' : 'Save Changes'}
                 </button>
               </div>
             </div>

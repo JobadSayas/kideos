@@ -1,5 +1,12 @@
 const pickRandom = (videos) => videos[Math.floor(Math.random() * videos.length)];
 
+export const pickLiveVideo = (videos, currentId) => {
+  if (!videos?.length) return null;
+  const others = videos.filter((video) => video.id !== currentId);
+  const pool = others.length ? others : videos;
+  return pickRandom(pool);
+};
+
 export const pickNextVideo = (current, videos, playedIds) => {
   if (!current || !videos?.length) return null;
 

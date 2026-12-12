@@ -1,13 +1,13 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import VideoPlayer from './components/VideoPlayer';
 import Catalog from './components/Catalog';
 import NewEditPopup from './components/NewEditPopup';
 import SettingsPopup from './components/SettingsPopup';
 import PasswordPopup from './components/PasswordPopup';
-import { pickNextVideo } from './nextVideo';
+import { pickLiveVideo, pickNextVideo } from './nextVideo';
 
 function App() {
-  const version = 'v5.7';
+  const version = 'v6.2';
   const [currentView, setCurrentView] = useState('catalog');
   const [currentVideo, setCurrentVideo] = useState({ url: null, cover: null, id: null, collection: null, autoPlay: false });
   const [catalogVideos, setCatalogVideos] = useState([]);
@@ -20,8 +20,15 @@ function App() {
   const [languageMode, setLanguageMode] = useState(() => localStorage.getItem('languageMode') || 't');
   const [debugMode, setDebugMode] = useState(() => localStorage.getItem('debugMode') === 'true');
   const [autoplay, setAutoplay] = useState(() => localStorage.getItem('autoplay') === 'true');
+  const [liveMode, setLiveMode] = useState(() => localStorage.getItem('liveMode') === 'true');
   const [breakEnabled, setBreakEnabled] = useState(() => localStorage.getItem('breakEnabled') === 'true');
-  const [autoplayAfterBreak, setAutoplayAfterBreak] = useState(() => localStorage.getItem('autoplayAfterBreak') === 'true');
+  const [pauseAfterBreak, setPauseAfterBreak] = useState(() => {
+    const saved = localStorage.getItem('pauseAfterBreak');
+    if (saved === 'true' || saved === 'false') return saved === 'true';
+    return localStorage.getItem('autoplayAfterBreak') !== 'true';
+  });
+  const [filtersKey, setFiltersKey] = useState(0);
+  const liveSessionRef = useRef(false);
   const [breakEveryMinutes, setBreakEveryMinutes] = useState(() => {
     const saved = parseInt(localStorage.getItem('breakEveryMinutes'), 10);
     return Number.isFinite(saved) && saved > 0 ? saved : 10;
@@ -112,7 +119,7 @@ function App() {
         if (newValue !== autoplay) {
           setAutoplay(newValue);
         }
-      } else if (e.key === 'breakEnabled' || e.key === 'breakEveryMinutes' || e.key === 'breakDurationSeconds' || e.key === 'autoplayAfterBreak') {
+      } else if (e.key === 'breakEnabled' || e.key === 'breakEveryMinutes' || e.key === 'breakDurationSeconds' || e.key === 'pauseAfterBreak' || e.key === 'liveMode') {
         handleCustomStorageChange();
       }
     };
@@ -125,7 +132,8 @@ function App() {
       const newDebugMode = localStorage.getItem('debugMode') === 'true';
       const newAutoplay = localStorage.getItem('autoplay') === 'true';
       const newBreakEnabled = localStorage.getItem('breakEnabled') === 'true';
-      const newAutoplayAfterBreak = localStorage.getItem('autoplayAfterBreak') === 'true';
+      const newPauseAfterBreak = localStorage.getItem('pauseAfterBreak') !== 'false';
+      const newLiveMode = localStorage.getItem('liveMode') === 'true';
       const newBreakEvery = parseInt(localStorage.getItem('breakEveryMinutes'), 10);
       const newBreakDuration = parseInt(localStorage.getItem('breakDurationSeconds'), 10);
       
@@ -134,7 +142,8 @@ function App() {
       if (newDebugMode !== debugMode) setDebugMode(newDebugMode);
       if (newAutoplay !== autoplay) setAutoplay(newAutoplay);
       if (newBreakEnabled !== breakEnabled) setBreakEnabled(newBreakEnabled);
-      if (newAutoplayAfterBreak !== autoplayAfterBreak) setAutoplayAfterBreak(newAutoplayAfterBreak);
+      if (newPauseAfterBreak !== pauseAfterBreak) setPauseAfterBreak(newPauseAfterBreak);
+      if (newLiveMode !== liveMode) setLiveMode(newLiveMode);
       if (Number.isFinite(newBreakEvery) && newBreakEvery > 0 && newBreakEvery !== breakEveryMinutes) {
         setBreakEveryMinutes(newBreakEvery);
       }
@@ -149,7 +158,7 @@ function App() {
       window.removeEventListener('storage', handleStorageChange);
       window.removeEventListener('localStorageChange', handleCustomStorageChange);
     };
-  }, [filterMode, languageMode, debugMode, autoplay, breakEnabled, autoplayAfterBreak, breakEveryMinutes, breakDurationSeconds]);
+  }, [filterMode, languageMode, debugMode, autoplay, liveMode, breakEnabled, pauseAfterBreak, breakEveryMinutes, breakDurationSeconds]);
 
   const handleVideosLoaded = useCallback((videos) => {
     setCatalogVideos(videos);
@@ -172,7 +181,10 @@ function App() {
   const playNext = useCallback(() => {
     if (timeLeft <= 0) return;
 
-    const result = pickNextVideo(currentVideo, catalogVideos, playedIds);
+    const liveVideo = liveMode ? pickLiveVideo(catalogVideos, currentVideo?.id) : null;
+    const result = liveMode
+      ? (liveVideo ? { video: liveVideo, exhausted: false } : null)
+      : pickNextVideo(currentVideo, catalogVideos, playedIds);
     if (!result) return;
 
     setPlayedIds((previous) => {
@@ -189,7 +201,7 @@ function App() {
       collection: result.video.collection,
       autoPlay: true
     });
-  }, [timeLeft, currentVideo, catalogVideos, playedIds]);
+  }, [timeLeft, currentVideo, catalogVideos, playedIds, liveMode]);
 
   const handleBackToCatalog = () => {
     setCurrentView('catalog');
@@ -211,6 +223,127 @@ function App() {
       }
     }));
   };
+
+  const pullRemoteSettings = useCallback(async () => {
+    try {
+      const response = await fetch('https://videokids.efficientfy.com/backend/get-settings.php');
+      const result = await response.json();
+      if (!result.success || !result.settings) return;
+
+      const settings = result.settings;
+      const updatedAt = Number(settings.updatedAt);
+      const appliedAt = Number(localStorage.getItem('settingsUpdatedAt') || 0);
+      if (!updatedAt || updatedAt <= appliedAt) return;
+
+      const timeMinutes = Number(settings.timeMinutes) > 0 ? Number(settings.timeMinutes) : 30;
+      const timeLeftSeconds = Number(settings.timeLeftSeconds);
+      const seconds = Number.isFinite(timeLeftSeconds) && timeLeftSeconds >= 0
+        ? timeLeftSeconds
+        : timeMinutes * 60;
+      const everyMinutes = Number(settings.breakEveryMinutes) > 0 ? Number(settings.breakEveryMinutes) : 10;
+      const durationSeconds = Number(settings.breakDurationSeconds) > 0 ? Number(settings.breakDurationSeconds) : 60;
+      const collections = Array.isArray(settings.selectedCollections) ? settings.selectedCollections : [];
+
+      localStorage.setItem('timeLimit', String(timeMinutes));
+      localStorage.setItem('timeLeft', String(seconds));
+      localStorage.setItem('lastResetDate', new Date().toDateString());
+      localStorage.setItem('languageMode', settings.languageMode || 't');
+      localStorage.setItem('filterMode', settings.filterMode || 'v');
+      localStorage.setItem('debugMode', settings.debugMode ? 'true' : 'false');
+      localStorage.setItem('autoplay', settings.autoplay ? 'true' : 'false');
+      localStorage.setItem('liveMode', settings.liveMode ? 'true' : 'false');
+      localStorage.setItem('breakEnabled', settings.breakEnabled ? 'true' : 'false');
+      localStorage.setItem('pauseAfterBreak', settings.autoplayAfterBreak ? 'false' : 'true');
+      localStorage.setItem('autoplayAfterBreak', settings.autoplayAfterBreak ? 'true' : 'false');
+      localStorage.setItem('breakEveryMinutes', String(everyMinutes));
+      localStorage.setItem('breakDurationSeconds', String(durationSeconds));
+      localStorage.setItem('selectedCollections', JSON.stringify(collections));
+      localStorage.setItem('tagsInclude', settings.tagsInclude || '');
+      localStorage.setItem('tagsExclude', settings.tagsExclude || '');
+      localStorage.setItem('settingsUpdatedAt', String(updatedAt));
+
+      setTimeLeft(seconds);
+      setLanguageMode(settings.languageMode || 't');
+      setFilterMode(settings.filterMode || 'v');
+      setDebugMode(!!settings.debugMode);
+      setAutoplay(!!settings.autoplay);
+      setLiveMode(!!settings.liveMode);
+      setBreakEnabled(!!settings.breakEnabled);
+      setPauseAfterBreak(!settings.autoplayAfterBreak);
+      setFiltersKey((key) => key + 1);
+      setBreakEveryMinutes(everyMinutes);
+      setBreakDurationSeconds(durationSeconds);
+      notifyCatalogUpdate();
+    } catch (error) {
+      console.error('No se pudieron leer los ajustes remotos:', error);
+    }
+  }, []);
+
+  useEffect(() => {
+    pullRemoteSettings();
+    const interval = setInterval(pullRemoteSettings, 60000);
+    return () => clearInterval(interval);
+  }, [pullRemoteSettings]);
+
+  useEffect(() => {
+    if (currentView === 'catalog') pullRemoteSettings();
+  }, [currentView, pullRemoteSettings]);
+
+  useEffect(() => {
+    if (!liveMode) {
+      if (liveSessionRef.current) {
+        liveSessionRef.current = false;
+        setCurrentView('catalog');
+        setIsTimerRunning(false);
+      }
+      return;
+    }
+
+    let cancelled = false;
+    const loadLiveVideos = async () => {
+      try {
+        const savedLanguage = localStorage.getItem('languageMode') || 't';
+        const savedFilter = localStorage.getItem('filterMode') || 'v';
+        const language = savedLanguage === 'es' ? 'ES' : savedLanguage === 'en' ? 'EN' : 'all';
+        const music = savedFilter === 'm' ? 'true' : savedFilter === 'r' ? 'false' : null;
+        let apiUrl = `https://videokids.efficientfy.com/backend/get-videos.php?language=${language}`;
+        if (music !== null) apiUrl += `&music=${music}`;
+        const collections = JSON.parse(localStorage.getItem('selectedCollections') || '[]');
+        if (Array.isArray(collections) && collections.length > 0) {
+          apiUrl += `&collections=${encodeURIComponent(collections.join(','))}`;
+        }
+        const tagsInclude = localStorage.getItem('tagsInclude') || '';
+        const tagsExclude = localStorage.getItem('tagsExclude') || '';
+        if (tagsInclude.trim()) apiUrl += `&tags_include=${encodeURIComponent(tagsInclude.trim())}`;
+        if (tagsExclude.trim()) apiUrl += `&tags_exclude=${encodeURIComponent(tagsExclude.trim())}`;
+
+        const response = await fetch(apiUrl);
+        const data = await response.json();
+        if (cancelled || !data.success || !Array.isArray(data.videos) || data.videos.length === 0) return;
+
+        setCatalogVideos(data.videos);
+        if (liveSessionRef.current) return;
+
+        const video = pickLiveVideo(data.videos);
+        if (!video) return;
+        liveSessionRef.current = true;
+        setPlayedIds(video.id != null ? [video.id] : []);
+        setCurrentVideo({
+          url: video.url,
+          cover: video.cover,
+          id: video.id,
+          collection: video.collection,
+          autoPlay: true
+        });
+        setCurrentView('player');
+      } catch (error) {
+        console.error('No se pudo iniciar Live mode:', error);
+      }
+    };
+
+    loadLiveVideos();
+    return () => { cancelled = true; };
+  }, [liveMode, filtersKey, languageMode, filterMode]);
 
   const openNewVideoPopup = () => {
     console.log('🎬 Abriendo popup para nuevo video');
@@ -244,8 +377,10 @@ function App() {
     setLanguageMode(settings.languageMode);
     setDebugMode(settings.debugMode);
     setAutoplay(!!settings.autoplay);
+    setLiveMode(!!settings.liveMode);
     setBreakEnabled(!!settings.breakEnabled);
-    setAutoplayAfterBreak(!!settings.autoplayAfterBreak);
+    setPauseAfterBreak(settings.pauseAfterBreak !== false);
+    setFiltersKey((key) => key + 1);
     if (settings.breakEveryMinutes > 0) setBreakEveryMinutes(settings.breakEveryMinutes);
     if (settings.breakDurationSeconds > 0) setBreakDurationSeconds(settings.breakDurationSeconds);
     
@@ -337,14 +472,17 @@ function App() {
           </span>
         )}
         {autoplay && <i className="fa-solid fa-rotate" title="Autoplay"></i>}
+        {liveMode && <i className="fa-brands fa-chromecast" title="Live mode"></i>}
         {breakEnabled && <i className="fa-solid fa-pause" title="Break"></i>}
       </div>
 
-      <div className={`absolute top-[10px] text-white text-sm ${currentView === 'player' ? 'right-[100px]' : 'right-[30px]'}`}>
+      <div className={`absolute top-[10px] text-white text-sm ${currentView === 'player' && !liveMode ? 'right-[100px]' : 'right-[30px]'}`}>
         {version}
       </div>
 
-      {currentView === 'catalog' ? (
+      {liveMode && !currentVideo.url ? (
+        <div className="w-full h-full bg-black" />
+      ) : currentView === 'catalog' && !liveMode ? (
         <Catalog 
           onVideoSelect={handleVideoSelect} 
           userType={userType}
@@ -358,8 +496,9 @@ function App() {
           videoCover={currentVideo.cover}
           autoPlay={currentVideo.autoPlay}
           autoplayEnabled={autoplay}
+          liveMode={liveMode}
           breakEnabled={breakEnabled}
-          autoplayAfterBreak={autoplayAfterBreak}
+          pauseAfterBreak={pauseAfterBreak}
           breakEveryMinutes={breakEveryMinutes}
           breakDurationSeconds={breakDurationSeconds}
           onNext={playNext}
@@ -370,7 +509,7 @@ function App() {
         />
       )}
 
-      {debugMode && currentView === 'catalog' && (
+      {debugMode && currentView === 'catalog' && !liveMode && (
         <button
           onClick={openNewVideoPopup}
           className="fixed bottom-6 right-6 z-[60] px-5 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors flex items-center gap-2 shadow-lg"
