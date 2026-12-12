@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { getYouTubeThumbnail } from '../youtube';
+import { getYouTubeEmbedUrl, getYouTubeThumbnail, getYouTubeVideoId } from '../youtube';
 
 const LAST_VIDEO_LANGUAGE_KEY = 'lastNewVideoLanguage';
 const LAST_VIDEO_COLLECTION_KEY = 'lastNewVideoCollection';
@@ -14,18 +14,6 @@ const rememberNewVideoChoice = (language, collection) => {
 };
 
 const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
-  // Función para extraer la URL del src del iframe
-  const extractSrcFromIframe = (iframeCode) => {
-    if (!iframeCode) return '';
-    
-    const srcMatch = iframeCode.match(/src=["']([^"']+)["']/);
-    if (srcMatch && srcMatch[1]) {
-      return srcMatch[1];
-    }
-    
-    return iframeCode.trim();
-  };
-
   // Función para generar cover dinámico
   const generateCoverName = (collection) => {
     if (!collection.trim()) return '';
@@ -71,7 +59,6 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
 
   // Estados principales
   const [formData, setFormData] = useState(getInitialFormData());
-  const [iframeInput, setIframeInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
@@ -92,13 +79,6 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
   useEffect(() => {
     const initialData = getInitialFormData();
     setFormData(initialData);
-    
-    if (mode === 'edit' && initialData.url) {
-      setIframeInput(initialData.url);
-    } else {
-      setIframeInput('');
-    }
-    
     setError(null);
     setSuccess(false);
     setThumbnailFailed(false);
@@ -178,16 +158,13 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
     }
   };
 
-  // Manejar cambios en el input del iframe
-  const handleIframeChange = (e) => {
-    const value = e.target.value;
-    setIframeInput(value);
-    
-    const extractedUrl = extractSrcFromIframe(value);
+  const handleUrlChange = (e) => {
+    const value = e.target.value.trim();
     setThumbnailFailed(false);
+    const embedUrl = getYouTubeEmbedUrl(value);
     setFormData(prev => ({
       ...prev,
-      url: extractedUrl
+      url: embedUrl || value
     }));
   };
 
@@ -266,8 +243,8 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
 
   // Validación básica del formulario
   const validateForm = () => {
-    if (!formData.url.trim()) {
-      setError('La URL es requerida');
+    if (!getYouTubeVideoId(formData.url)) {
+      setError('Pega un enlace válido de YouTube');
       return false;
     }
     if (!formData.collection.trim()) {
@@ -303,6 +280,7 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
       const cover = formData.cover.trim() || generateCoverName(formData.collection);
       const dataToSend = {
         ...formData,
+        url: getYouTubeEmbedUrl(formData.url),
         cover,
         album: formData.music ? (formData.album.trim() || generateAlbumName(cover)) : '',
         music: formData.music ? 1 : 0
@@ -414,12 +392,14 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
               <label className="block text-gray-300 text-sm font-medium mb-1">
                 URL del Video <span className="text-red-500">*</span>
               </label>
-              <textarea
-                value={iframeInput}
-                onChange={handleIframeChange}
-                placeholder="Pega aquí el código embed de YouTube: <iframe src='...'></iframe>"
-                rows="3"
-                className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white focus:outline-none focus:border-blue-500 resize-none font-mono text-sm"
+              <input
+                type="url"
+                name="url"
+                value={formData.url}
+                onChange={handleUrlChange}
+                placeholder="Pega el enlace de Compartir"
+                className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white focus:outline-none focus:border-blue-500"
+                required
               />
             </div>
 
@@ -526,10 +506,29 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
                 </label>
                 {getYouTubeThumbnail(formData.url) && !thumbnailFailed ? (
                   <img
+                    key={getYouTubeVideoId(formData.url)}
                     src={getYouTubeThumbnail(formData.url)}
                     alt="Miniatura del video"
                     className="w-full aspect-video object-cover rounded border border-gray-700"
-                    onError={() => setThumbnailFailed(true)}
+                    onLoad={(e) => {
+                      if (e.currentTarget.naturalWidth > 120) return;
+                      const fallback = getYouTubeThumbnail(formData.url, 'hqdefault');
+                      if (fallback && e.currentTarget.dataset.fallback !== 'hq') {
+                        e.currentTarget.dataset.fallback = 'hq';
+                        e.currentTarget.src = fallback;
+                        return;
+                      }
+                      setThumbnailFailed(true);
+                    }}
+                    onError={(e) => {
+                      const fallback = getYouTubeThumbnail(formData.url, 'hqdefault');
+                      if (fallback && e.currentTarget.dataset.fallback !== 'hq') {
+                        e.currentTarget.dataset.fallback = 'hq';
+                        e.currentTarget.src = fallback;
+                        return;
+                      }
+                      setThumbnailFailed(true);
+                    }}
                   />
                 ) : (
                   <div className="w-full aspect-video bg-gray-800 border border-gray-700 rounded flex items-center justify-center text-gray-500 text-xs text-center px-2">

@@ -7,7 +7,7 @@ import PasswordPopup from './components/PasswordPopup';
 import { pickNextVideo } from './nextVideo';
 
 function App() {
-  const version = 'v5.4';
+  const version = 'v5.7';
   const [currentView, setCurrentView] = useState('catalog');
   const [currentVideo, setCurrentVideo] = useState({ url: null, cover: null, id: null, collection: null, autoPlay: false });
   const [catalogVideos, setCatalogVideos] = useState([]);
@@ -21,6 +21,7 @@ function App() {
   const [debugMode, setDebugMode] = useState(() => localStorage.getItem('debugMode') === 'true');
   const [autoplay, setAutoplay] = useState(() => localStorage.getItem('autoplay') === 'true');
   const [breakEnabled, setBreakEnabled] = useState(() => localStorage.getItem('breakEnabled') === 'true');
+  const [autoplayAfterBreak, setAutoplayAfterBreak] = useState(() => localStorage.getItem('autoplayAfterBreak') === 'true');
   const [breakEveryMinutes, setBreakEveryMinutes] = useState(() => {
     const saved = parseInt(localStorage.getItem('breakEveryMinutes'), 10);
     return Number.isFinite(saved) && saved > 0 ? saved : 10;
@@ -111,7 +112,7 @@ function App() {
         if (newValue !== autoplay) {
           setAutoplay(newValue);
         }
-      } else if (e.key === 'breakEnabled' || e.key === 'breakEveryMinutes' || e.key === 'breakDurationSeconds') {
+      } else if (e.key === 'breakEnabled' || e.key === 'breakEveryMinutes' || e.key === 'breakDurationSeconds' || e.key === 'autoplayAfterBreak') {
         handleCustomStorageChange();
       }
     };
@@ -124,6 +125,7 @@ function App() {
       const newDebugMode = localStorage.getItem('debugMode') === 'true';
       const newAutoplay = localStorage.getItem('autoplay') === 'true';
       const newBreakEnabled = localStorage.getItem('breakEnabled') === 'true';
+      const newAutoplayAfterBreak = localStorage.getItem('autoplayAfterBreak') === 'true';
       const newBreakEvery = parseInt(localStorage.getItem('breakEveryMinutes'), 10);
       const newBreakDuration = parseInt(localStorage.getItem('breakDurationSeconds'), 10);
       
@@ -132,6 +134,7 @@ function App() {
       if (newDebugMode !== debugMode) setDebugMode(newDebugMode);
       if (newAutoplay !== autoplay) setAutoplay(newAutoplay);
       if (newBreakEnabled !== breakEnabled) setBreakEnabled(newBreakEnabled);
+      if (newAutoplayAfterBreak !== autoplayAfterBreak) setAutoplayAfterBreak(newAutoplayAfterBreak);
       if (Number.isFinite(newBreakEvery) && newBreakEvery > 0 && newBreakEvery !== breakEveryMinutes) {
         setBreakEveryMinutes(newBreakEvery);
       }
@@ -146,7 +149,7 @@ function App() {
       window.removeEventListener('storage', handleStorageChange);
       window.removeEventListener('localStorageChange', handleCustomStorageChange);
     };
-  }, [filterMode, languageMode, debugMode, autoplay, breakEnabled, breakEveryMinutes, breakDurationSeconds]);
+  }, [filterMode, languageMode, debugMode, autoplay, breakEnabled, autoplayAfterBreak, breakEveryMinutes, breakDurationSeconds]);
 
   const handleVideosLoaded = useCallback((videos) => {
     setCatalogVideos(videos);
@@ -160,7 +163,7 @@ function App() {
         cover: video.cover,
         id: video.id,
         collection: video.collection,
-        autoPlay: false
+        autoPlay: true
       });
       setCurrentView('player');
     }
@@ -242,6 +245,7 @@ function App() {
     setDebugMode(settings.debugMode);
     setAutoplay(!!settings.autoplay);
     setBreakEnabled(!!settings.breakEnabled);
+    setAutoplayAfterBreak(!!settings.autoplayAfterBreak);
     if (settings.breakEveryMinutes > 0) setBreakEveryMinutes(settings.breakEveryMinutes);
     if (settings.breakDurationSeconds > 0) setBreakDurationSeconds(settings.breakDurationSeconds);
     
@@ -346,6 +350,7 @@ function App() {
           userType={userType}
           onEditVideo={openEditVideoPopup}
           onVideosLoaded={handleVideosLoaded}
+          recentCollection={currentVideo.collection}
         />
       ) : (
         <VideoPlayer 
@@ -354,6 +359,7 @@ function App() {
           autoPlay={currentVideo.autoPlay}
           autoplayEnabled={autoplay}
           breakEnabled={breakEnabled}
+          autoplayAfterBreak={autoplayAfterBreak}
           breakEveryMinutes={breakEveryMinutes}
           breakDurationSeconds={breakDurationSeconds}
           onNext={playNext}

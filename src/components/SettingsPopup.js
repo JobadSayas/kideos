@@ -12,6 +12,7 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
   const [debugMode, setDebugMode] = useState(() => localStorage.getItem('debugMode') === 'true');
   const [autoplay, setAutoplay] = useState(() => localStorage.getItem('autoplay') === 'true');
   const [breakEnabled, setBreakEnabled] = useState(() => localStorage.getItem('breakEnabled') === 'true');
+  const [autoplayAfterBreak, setAutoplayAfterBreak] = useState(() => localStorage.getItem('autoplayAfterBreak') === 'true');
   const [breakEveryMinutes, setBreakEveryMinutes] = useState(() => {
     const saved = parseInt(localStorage.getItem('breakEveryMinutes'), 10);
     return Number.isFinite(saved) && saved > 0 ? saved : 10;
@@ -47,6 +48,7 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
       if (savedTagsExclude) setTagsExclude(savedTagsExclude);
       setAutoplay(localStorage.getItem('autoplay') === 'true');
       setBreakEnabled(localStorage.getItem('breakEnabled') === 'true');
+      setAutoplayAfterBreak(localStorage.getItem('autoplayAfterBreak') === 'true');
       const savedBreakEvery = parseInt(localStorage.getItem('breakEveryMinutes'), 10);
       const savedBreakDuration = parseInt(localStorage.getItem('breakDurationSeconds'), 10);
       if (Number.isFinite(savedBreakEvery) && savedBreakEvery > 0) setBreakEveryMinutes(savedBreakEvery);
@@ -85,6 +87,7 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
     localStorage.setItem('debugMode', debugMode.toString());
     localStorage.setItem('autoplay', autoplay.toString());
     localStorage.setItem('breakEnabled', breakEnabled.toString());
+    localStorage.setItem('autoplayAfterBreak', autoplayAfterBreak.toString());
     localStorage.setItem('breakEveryMinutes', String(breakEveryMinutes > 0 ? breakEveryMinutes : 10));
     localStorage.setItem('breakDurationSeconds', String(breakDurationSeconds > 0 ? breakDurationSeconds : 60));
     localStorage.setItem('selectedCollections', JSON.stringify(selectedCollections));
@@ -100,6 +103,7 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
         debugMode,
         autoplay,
         breakEnabled,
+        autoplayAfterBreak,
         breakEveryMinutes: breakEveryMinutes > 0 ? breakEveryMinutes : 10,
         breakDurationSeconds: breakDurationSeconds > 0 ? breakDurationSeconds : 60,
         selectedCollections,
@@ -261,8 +265,7 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-4 pt-2">
-              <div className="flex items-center gap-6">
+            <div className="flex items-center gap-6 pt-2 flex-wrap">
                 <div className="flex items-center gap-3">
                   <label className="text-gray-300 text-sm font-medium">
                     Debug
@@ -322,19 +325,26 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
                     />
                   </button>
                 </div>
-              </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  if (onOpenNewVideo) onOpenNewVideo();
-                  onClose();
-                }}
-                className="px-5 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors flex items-center gap-2 shrink-0"
-              >
-                <i className="fa fa-plus"></i>
-                Add Video
-              </button>
+                <div className="flex items-center gap-3">
+                  <label className="text-gray-300 text-sm font-medium">
+                    Autoplay after break
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setAutoplayAfterBreak(!autoplayAfterBreak)}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                      autoplayAfterBreak ? 'bg-blue-500' : 'bg-gray-600'
+                    }`}
+                    aria-pressed={autoplayAfterBreak}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                        autoplayAfterBreak ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
             </div>
 
             {breakEnabled && (
@@ -369,19 +379,32 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
             )}
 
             {/* Action Buttons */}
-            <div className="flex gap-3 pt-4 border-t border-gray-700">
+            <div className="flex items-center justify-between gap-3 pt-4 border-t border-gray-700">
               <button
-                onClick={onClose}
-                className="flex-1 px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg transition-colors"
+                type="button"
+                onClick={() => {
+                  if (onOpenNewVideo) onOpenNewVideo();
+                  onClose();
+                }}
+                className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors flex items-center gap-2"
               >
-                Cancel
+                <i className="fa fa-plus"></i>
+                Add Video
               </button>
-              <button
-                onClick={handleSaveSettings}
-                className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
-              >
-                Save Changes
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={onClose}
+                  className="px-3 py-1.5 text-sm bg-gray-700 hover:bg-gray-600 text-white rounded-lg transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSaveSettings}
+                  className="px-3 py-1.5 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
+                >
+                  Save Changes
+                </button>
+              </div>
             </div>
           </div>
         </div>

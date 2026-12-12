@@ -17,6 +17,7 @@ const VideoPlayer = ({
   breakEnabled,
   breakEveryMinutes,
   breakDurationSeconds,
+  autoplayAfterBreak,
 }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [breakLeft, setBreakLeft] = useState(null);
@@ -33,6 +34,7 @@ const VideoPlayer = ({
   const activeUrlRef = useRef(null);
   const registerRef = useRef(() => {});
   const finishBreakRef = useRef(() => {});
+  const pendingAfterBreakRef = useRef(null);
 
   const getLayerOpacity = () => {
     if (timeLeft > 60) return 0;
@@ -108,6 +110,7 @@ const VideoPlayer = ({
     if (!inBreakRef.current) return;
 
     const action = playbackRef.current.breakAction;
+    const shouldPlay = !!playbackRef.current.autoplayAfterBreak;
     inBreakRef.current = false;
     playbackRef.current.breakAction = null;
     setBreakLeft(null);
@@ -116,14 +119,39 @@ const VideoPlayer = ({
     if (playbackRef.current.timeLeft <= 0) return;
 
     if (action === 'resume') {
-      try {
-        playerRef.current?.playVideo();
-      } catch (error) {
-        console.error('Error al reanudar el video:', error);
+      if (shouldPlay) {
+        wantsAutoPlayRef.current = true;
+        try {
+          playerRef.current?.playVideo();
+        } catch (error) {
+          console.error('Error al reanudar el video:', error);
+        }
+      } else {
+        wantsAutoPlayRef.current = false;
+        pendingAfterBreakRef.current = null;
+        try {
+          playerRef.current?.pauseVideo();
+        } catch (error) {
+          console.error('Error al dejar el video en pausa:', error);
+        }
+        setIsPlaying(false);
       }
     } else if (action === 'next') {
-      playbackRef.current.onNext();
+      if (shouldPlay) {
+        pendingAfterBreakRef.current = null;
+        playbackRef.current.onNext();
+      } else {
+        wantsAutoPlayRef.current = false;
+        pendingAfterBreakRef.current = 'next';
+        try {
+          playerRef.current?.pauseVideo();
+        } catch (error) {
+          console.error('Error al dejar el video en pausa:', error);
+        }
+        setIsPlaying(false);
+      }
     } else if (action === 'catalog') {
+      pendingAfterBreakRef.current = null;
       playbackRef.current.onBack();
     }
   };
@@ -140,6 +168,7 @@ const VideoPlayer = ({
     breakEnabled,
     breakEveryMinutes,
     breakDurationSeconds,
+    autoplayAfterBreak,
     volume,
     startBreak,
     breakAction: playbackRef.current.breakAction,
@@ -170,6 +199,12 @@ const VideoPlayer = ({
 
   const handleNext = () => {
     if (timeLeft <= 0 || inBreakRef.current) return;
+
+    if (pendingAfterBreakRef.current === 'next') {
+      pendingAfterBreakRef.current = null;
+      onNext();
+      return;
+    }
 
     const elapsed = Date.now() - videoStartedAtRef.current;
     if (breakEnabled && elapsed >= MIN_WATCH_BEFORE_SKIP_BREAK_MS) {
@@ -290,6 +325,7 @@ const VideoPlayer = ({
       const playback = playbackRef.current;
       const videoId = getYouTubeVideoId(playback.url);
       loadedVideoIdRef.current = videoId;
+      wantsAutoPlayRef.current = !!playback.autoPlay;
 
       playerRef.current = new window.YT.Player('player', {
         videoId,
@@ -359,6 +395,7 @@ const VideoPlayer = ({
 
   useEffect(() => {
     setApiCalled(false);
+    pendingAfterBreakRef.current = null;
 
     const isNewUrl = activeUrlRef.current !== url;
     activeUrlRef.current = url;
@@ -382,6 +419,12 @@ const VideoPlayer = ({
 
   const togglePlay = () => {
     if (!playerRef.current || inBreakRef.current) return;
+
+    if (pendingAfterBreakRef.current === 'next') {
+      pendingAfterBreakRef.current = null;
+      onNext();
+      return;
+    }
 
     if (isPlaying) {
       wantsAutoPlayRef.current = false;

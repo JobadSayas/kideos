@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getYouTubeThumbnail } from '../youtube';
 
-const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded }) => {
+const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentCollection }) => {
   const [loadedImages, setLoadedImages] = useState({});
   const [groupedVideos, setGroupedVideos] = useState({});
   const [groupedVideosRandomOrder, setGroupedVideosRandomOrder] = useState([]);
@@ -184,24 +184,70 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded }) => {
   useEffect(() => {
     allVideos.forEach((video) => {
       const thumbnail = getYouTubeThumbnail(video.url);
+      const fallback = getYouTubeThumbnail(video.url, 'hqdefault');
       if (!thumbnail) {
         setLoadedImages(prev => ({ ...prev, [video.id]: false }));
         return;
       }
 
       const img = new Image();
-      img.src = thumbnail;
-      img.onload = () => setLoadedImages(prev => ({ ...prev, [video.id]: true }));
+      const applyFallback = () => {
+        if (fallback && img.dataset.fallback !== 'hq') {
+          img.dataset.fallback = 'hq';
+          img.src = fallback;
+          return true;
+        }
+        return false;
+      };
+      img.onload = () => {
+        if (img.naturalWidth <= 120 && applyFallback()) return;
+        if (img.naturalWidth <= 120) {
+          setLoadedImages(prev => ({ ...prev, [video.id]: false }));
+          return;
+        }
+        setLoadedImages(prev => ({ ...prev, [video.id]: true }));
+      };
       img.onerror = () => {
+        if (applyFallback()) return;
         console.error(`Error loading: ${thumbnail}`);
         setLoadedImages(prev => ({ ...prev, [video.id]: false }));
       };
+      img.src = thumbnail;
     });
   }, [allVideos]);
 
   const currentParams = getCurrentParams();
 
   const getImageToShow = (video) => getYouTubeThumbnail(video.url);
+
+  const applyThumbnailFallback = (image, video) => {
+    const fallback = getYouTubeThumbnail(video.url, 'hqdefault');
+    if (fallback && image.dataset.fallback !== 'hq') {
+      image.dataset.fallback = 'hq';
+      image.src = fallback;
+      return true;
+    }
+    return false;
+  };
+
+  const markThumbnailMissing = (image, video) => {
+    image.style.display = 'none';
+    setLoadedImages(prev => ({ ...prev, [video.id]: false }));
+  };
+
+  const handleThumbnailLoad = (event, video) => {
+    const image = event.currentTarget;
+    if (image.naturalWidth <= 120) {
+      if (!applyThumbnailFallback(image, video)) markThumbnailMissing(image, video);
+      return;
+    }
+    setLoadedImages(prev => ({ ...prev, [video.id]: true }));
+  };
+
+  const handleThumbnailError = (event, video) => {
+    const image = event.currentTarget;
+    if (!applyThumbnailFallback(image, video)) markThumbnailMissing(image, video);
+  };
 
   const getImageAlt = (video) => video.cover || 'Video';
 
@@ -318,6 +364,16 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded }) => {
     );
   }
 
+  const orderedGroups = (() => {
+    if (!recentCollection) return groupedVideosRandomOrder;
+    const index = groupedVideosRandomOrder.findIndex(([name]) => name === recentCollection);
+    if (index <= 0) return groupedVideosRandomOrder;
+    const next = [...groupedVideosRandomOrder];
+    const [pinned] = next.splice(index, 1);
+    next.unshift(pinned);
+    return next;
+  })();
+
   return (
     <div className="w-full p-6 overflow-y-auto h-[calc(100vh-40px)]">
       {currentParams.debugMode && (
@@ -360,10 +416,8 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded }) => {
                       className={`w-full h-full object-cover ${getImageFilterClass()} ${loadedImages[video.id] === false ? 'hidden' : ''}`}
                       src={getImageToShow(video)}
                       alt={getImageAlt(video)}
-                      onError={(e) => {
-                        e.target.style.display = 'none';
-                        setLoadedImages(prev => ({ ...prev, [video.id]: false }));
-                      }}
+                      onLoad={(e) => handleThumbnailLoad(e, video)}
+                      onError={(e) => handleThumbnailError(e, video)}
                     />
                   )}
                   {(!getImageToShow(video) || loadedImages[video.id] === false) && (
@@ -415,7 +469,7 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded }) => {
         </div>
       )}
 
-      {groupedVideosRandomOrder.map(([collection, collectionVideos]) => (
+      {orderedGroups.map(([collection, collectionVideos]) => (
         <div key={collection} className="border-white-200 border-b py-6">
           <h2 className="text-white text-2xl font-bold mb-4 capitalize">
             {collection.replace(/-/g, ' ')}
@@ -432,10 +486,8 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded }) => {
                       className={`w-full h-full object-cover ${getImageFilterClass()} ${loadedImages[video.id] === false ? 'hidden' : ''}`}
                       src={getImageToShow(video)}
                       alt={getImageAlt(video)}
-                      onError={(e) => {
-                        e.target.style.display = 'none';
-                        setLoadedImages(prev => ({ ...prev, [video.id]: false }));
-                      }}
+                      onLoad={(e) => handleThumbnailLoad(e, video)}
+                      onError={(e) => handleThumbnailError(e, video)}
                     />
                   )}
                   {(!getImageToShow(video) || loadedImages[video.id] === false) && (
