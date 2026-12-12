@@ -7,7 +7,7 @@ import PasswordPopup from './components/PasswordPopup';
 import { pickLiveVideo, pickNextVideo } from './nextVideo';
 
 function App() {
-  const version = 'v6.3';
+  const version = 'v6.4';
   const [currentView, setCurrentView] = useState('catalog');
   const [currentVideo, setCurrentVideo] = useState({ url: null, cover: null, id: null, collection: null, autoPlay: false });
   const [catalogVideos, setCatalogVideos] = useState([]);
@@ -471,9 +471,9 @@ function App() {
         <i className="fa-solid fa-gear text-xl"></i>
       </button>
 
-      <div className={`absolute top-[10px] left-1/2 transform -translate-x-1/2 ${timerColor} text-lg font-bold bg-black bg-opacity-70 px-4 py-1 rounded-full z-50 flex items-center gap-2`}>
+      <div className="absolute top-[10px] left-1/2 transform -translate-x-1/2 text-white text-lg font-bold bg-black bg-opacity-70 px-4 py-1 rounded-full z-50 flex items-center gap-2">
         <i className="fa-solid fa-clock"></i>
-        <span>{formatTime(timeLeft)}</span>
+        <span className={timerColor}>{formatTime(timeLeft)}</span>
         <span className={`${getLanguageColor(languageMode)} px-2 py-1 rounded text-xs font-bold`}>
           {getLanguageText(languageMode)}
         </span>
@@ -487,7 +487,8 @@ function App() {
         )}
         {autoplay && <i className="fa-solid fa-rotate" title="Autoplay"></i>}
         {liveMode && <i className="fa-brands fa-chromecast" title="Live mode"></i>}
-        {breakEnabled && <i className="fa-solid fa-pause" title="Break"></i>}
+        {breakEnabled && <i className="fa-solid fa-scissors" title="Break"></i>}
+        {pauseAfterBreak && <i className="fa-solid fa-pause" title="Pause after break"></i>}
       </div>
 
       <div className={`absolute top-[10px] text-white text-sm ${currentView === 'player' && !liveMode ? 'right-[100px]' : 'right-[30px]'}`}>

@@ -369,7 +369,8 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <label className="text-gray-300 text-sm font-medium">
+                  <label className="text-gray-300 text-sm font-medium flex items-center gap-2">
+                    <i className="fa-solid fa-rotate"></i>
                     Autoplay
                   </label>
                   <button
@@ -389,7 +390,8 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <label className="text-gray-300 text-sm font-medium">
+                  <label className="text-gray-300 text-sm font-medium flex items-center gap-2">
+                    <i className="fa-brands fa-chromecast"></i>
                     Live mode
                   </label>
                   <button
@@ -411,7 +413,8 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
 
             <div className="flex items-center gap-6">
                 <div className="flex items-center gap-3">
-                  <label className="text-gray-300 text-sm font-medium">
+                  <label className="text-gray-300 text-sm font-medium flex items-center gap-2">
+                    <i className="fa-solid fa-scissors"></i>
                     Break
                   </label>
                   <button
@@ -431,7 +434,8 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <label className="text-gray-300 text-sm font-medium">
+                  <label className="text-gray-300 text-sm font-medium flex items-center gap-2">
+                    <i className="fa-solid fa-pause"></i>
                     Pause after break
                   </label>
                   <button
