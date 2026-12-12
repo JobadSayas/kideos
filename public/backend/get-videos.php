@@ -4,6 +4,7 @@
 
 // Incluir conexión a la base de datos
 include 'conexion.php';
+include 'duration.php';
 
 // Configurar headers para JSON y CORS
 header('Content-Type: application/json; charset=utf-8');
@@ -23,6 +24,19 @@ $music = isset($_GET['music']) ? $_GET['music'] : null;
 $collections = isset($_GET['collections']) ? $_GET['collections'] : null;
 $tags_include = isset($_GET['tags_include']) ? $_GET['tags_include'] : null;
 $tags_exclude = isset($_GET['tags_exclude']) ? $_GET['tags_exclude'] : null;
+$min_duration = durationBound($_GET['min_duration'] ?? null);
+$max_duration = durationBound($_GET['max_duration'] ?? null);
+$has_duration_column = ensureCatalogDurationColumn($conn);
+
+if (!$has_duration_column && ($min_duration !== null || $max_duration !== null)) {
+    echo json_encode([
+        'success' => true,
+        'count' => 0,
+        'videos' => []
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+    $conn->close();
+    exit;
+}
 
 // Validar parámetros
 $allowed_languages = ['ES', 'EN', 'all'];
@@ -32,7 +46,8 @@ if (!in_array($language, $allowed_languages)) {
 }
 
 // Construir consulta con prepared statements
-$sql = "SELECT id, url, cover, collection, language, title, description, tags, music, album, ethan FROM VideoKidsCatalog WHERE 1=1";
+$duration_select = $has_duration_column ? ", duration_minutes" : "";
+$sql = "SELECT id, url, cover, collection, language, title, description, tags, music, album, ethan{$duration_select} FROM VideoKidsCatalog WHERE 1=1";
 $types = "";
 $params = [];
 
@@ -64,6 +79,18 @@ if ($collections !== null && !empty($collections)) {
     $sql .= " AND collection IN ($collection_placeholders)";
     $types .= str_repeat('s', count($collection_array));
     $params = array_merge($params, $collection_array);
+}
+
+if ($has_duration_column && $min_duration !== null) {
+    $sql .= " AND duration_minutes IS NOT NULL AND duration_minutes > ?";
+    $types .= "d";
+    $params[] = $min_duration;
+}
+
+if ($has_duration_column && $max_duration !== null) {
+    $sql .= " AND duration_minutes IS NOT NULL AND duration_minutes < ?";
+    $types .= "d";
+    $params[] = $max_duration;
 }
 
 // Preparar consulta base para filtrar por tags (necesitamos los datos primero)

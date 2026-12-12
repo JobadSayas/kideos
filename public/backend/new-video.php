@@ -4,6 +4,7 @@
 
 // Incluir conexión a la base de datos
 include 'conexion.php';
+include 'duration.php';
 
 // 1. PRIMERO MANEJAR CORS (ANTES DE CUALQUIER OUTPUT)
 header('Access-Control-Allow-Origin: *');
@@ -85,10 +86,19 @@ if ($music !== 0 && $music !== 1) {
     exit;
 }
 
-// Preparar la consulta SQL para insertar
-$sql = "INSERT INTO VideoKidsCatalog 
-        (url, cover, collection, language, description, tags, music, album, ethan) 
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+$hasDuration = ensureCatalogDurationColumn($conn);
+$durationMinutes = $hasDuration ? youtubeDurationMinutes($url) : null;
+if ($durationMinutes !== null) $durationMinutes = (string)$durationMinutes;
+
+if ($hasDuration) {
+    $sql = "INSERT INTO VideoKidsCatalog 
+            (url, cover, collection, language, description, tags, music, album, ethan, duration_minutes) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+} else {
+    $sql = "INSERT INTO VideoKidsCatalog 
+            (url, cover, collection, language, description, tags, music, album, ethan) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+}
 
 $stmt = $conn->prepare($sql);
 
@@ -101,18 +111,34 @@ if (!$stmt) {
 }
 
 // Vincular parámetros
-$stmt->bind_param(
-    "ssssssiss",  // Tipos: s=string, i=integer
-    $url,
-    $cover,
-    $collection,
-    $language,
-    $description,
-    $tags,
-    $music,
-    $album,
-    $ethan
-);
+if ($hasDuration) {
+    $stmt->bind_param(
+        "ssssssisss",
+        $url,
+        $cover,
+        $collection,
+        $language,
+        $description,
+        $tags,
+        $music,
+        $album,
+        $ethan,
+        $durationMinutes
+    );
+} else {
+    $stmt->bind_param(
+        "ssssssiss",
+        $url,
+        $cover,
+        $collection,
+        $language,
+        $description,
+        $tags,
+        $music,
+        $album,
+        $ethan
+    );
+}
 
 // Ejecutar la inserción
 if ($stmt->execute()) {
@@ -132,7 +158,8 @@ if ($stmt->execute()) {
             'tags' => $tags,
             'music' => (bool)$music,
             'album' => $album,
-            'ethan' => $ethan
+            'ethan' => $ethan,
+            'durationMinutes' => $durationMinutes
         ]
     ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
 } else {

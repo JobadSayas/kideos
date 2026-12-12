@@ -29,6 +29,8 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
   const [selectedCollections, setSelectedCollections] = useState([]);
   const [tagsInclude, setTagsInclude] = useState('');
   const [tagsExclude, setTagsExclude] = useState('');
+  const [minDuration, setMinDuration] = useState(() => localStorage.getItem('minDuration') || '');
+  const [maxDuration, setMaxDuration] = useState(() => localStorage.getItem('maxDuration') || '');
   
   // Estado para colecciones disponibles
   const [availableCollections, setAvailableCollections] = useState([]);
@@ -53,6 +55,8 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
       if (savedCollections) setSelectedCollections(JSON.parse(savedCollections));
       if (savedTagsInclude) setTagsInclude(savedTagsInclude);
       if (savedTagsExclude) setTagsExclude(savedTagsExclude);
+      setMinDuration(localStorage.getItem('minDuration') || '');
+      setMaxDuration(localStorage.getItem('maxDuration') || '');
       setAutoplay(localStorage.getItem('autoplay') === 'true');
       setLiveMode(localStorage.getItem('liveMode') === 'true');
       setBreakEnabled(localStorage.getItem('breakEnabled') === 'true');
@@ -86,6 +90,13 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
     const minutes = timeMinutes > 0 ? timeMinutes : 0;
     const everyMinutes = breakEveryMinutes > 0 ? breakEveryMinutes : 10;
     const durationSeconds = breakDurationSeconds > 0 ? breakDurationSeconds : 60;
+    const cleanDuration = (value) => {
+      const trimmed = String(value ?? '').trim();
+      if (trimmed === '' || !Number.isFinite(Number(trimmed)) || Number(trimmed) < 0) return '';
+      return trimmed;
+    };
+    const minDurationValue = cleanDuration(minDuration);
+    const maxDurationValue = cleanDuration(maxDuration);
     const payload = {
       timeMinutes: minutes,
       languageMode,
@@ -100,7 +111,9 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
       breakDurationSeconds: durationSeconds,
       selectedCollections,
       tagsInclude,
-      tagsExclude
+      tagsExclude,
+      minDuration: minDurationValue,
+      maxDuration: maxDurationValue
     };
 
     if (minutes > 0) {
@@ -123,6 +136,8 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
     localStorage.setItem('selectedCollections', JSON.stringify(selectedCollections));
     localStorage.setItem('tagsInclude', tagsInclude);
     localStorage.setItem('tagsExclude', tagsExclude);
+    localStorage.setItem('minDuration', minDurationValue);
+    localStorage.setItem('maxDuration', maxDurationValue);
 
     if (onSettingsChange) onSettingsChange(payload);
     window.dispatchEvent(new CustomEvent('localStorageChange'));
@@ -298,6 +313,35 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
                   value={tagsExclude}
                   onChange={(e) => setTagsExclude(e.target.value)}
                   placeholder="tag1, tag2, tag3"
+                  className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white focus:outline-none focus:border-blue-500"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-gray-300 text-sm font-medium mb-2">
+                  Min duration
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={minDuration}
+                  onChange={(e) => setMinDuration(e.target.value)}
+                  className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white focus:outline-none focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-gray-300 text-sm font-medium mb-2">
+                  Max duration
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={maxDuration}
+                  onChange={(e) => setMaxDuration(e.target.value)}
                   className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white focus:outline-none focus:border-blue-500"
                 />
               </div>

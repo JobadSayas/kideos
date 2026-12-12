@@ -22,7 +22,9 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
       debugMode: localStorage.getItem('debugMode') === 'true',
       selectedCollections: JSON.parse(localStorage.getItem('selectedCollections') || '[]'),
       tagsInclude: localStorage.getItem('tagsInclude') || '',
-      tagsExclude: localStorage.getItem('tagsExclude') || ''
+      tagsExclude: localStorage.getItem('tagsExclude') || '',
+      minDuration: localStorage.getItem('minDuration') || '',
+      maxDuration: localStorage.getItem('maxDuration') || ''
     };
   };
 
@@ -53,7 +55,7 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
     return shuffled;
   };
 
-  const fetchVideos = useCallback(async (filterMode, languageMode, selectedCollections, tagsInclude, tagsExclude) => {
+  const fetchVideos = useCallback(async (filterMode, languageMode, selectedCollections, tagsInclude, tagsExclude, minDuration, maxDuration) => {
     try {
       setLoading(true);
       setError(null);
@@ -78,6 +80,12 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
       }
       if (tagsExclude && tagsExclude.trim()) {
         apiUrl += `&tags_exclude=${encodeURIComponent(tagsExclude.trim())}`;
+      }
+      if (minDuration !== '' && Number.isFinite(Number(minDuration))) {
+        apiUrl += `&min_duration=${encodeURIComponent(minDuration)}`;
+      }
+      if (maxDuration !== '' && Number.isFinite(Number(maxDuration))) {
+        apiUrl += `&max_duration=${encodeURIComponent(maxDuration)}`;
       }
 
       console.log('🔍 FETCHING VIDEOS con parámetros:');
@@ -137,7 +145,9 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
       params.languageMode,
       params.selectedCollections,
       params.tagsInclude,
-      params.tagsExclude
+      params.tagsExclude,
+      params.minDuration,
+      params.maxDuration
     );
   }, [paramsVersion, fetchVideos]);
 
@@ -148,7 +158,8 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
   useEffect(() => {
     const handleStorageChange = (e) => {
       if (e.key === 'filterMode' || e.key === 'languageMode' || e.key === 'debugMode' || 
-          e.key === 'selectedCollections' || e.key === 'tagsInclude' || e.key === 'tagsExclude') {
+          e.key === 'selectedCollections' || e.key === 'tagsInclude' || e.key === 'tagsExclude' ||
+          e.key === 'minDuration' || e.key === 'maxDuration') {
         console.log('📝 Storage cambiado:', e.key, '=', e.newValue);
         setParamsVersion(prev => prev + 1);
       }
@@ -338,7 +349,7 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
           <button 
             onClick={() => {
               const params = getCurrentParams();
-              fetchVideos(params.filterMode, params.languageMode, params.selectedCollections, params.tagsInclude, params.tagsExclude);
+              fetchVideos(params.filterMode, params.languageMode, params.selectedCollections, params.tagsInclude, params.tagsExclude, params.minDuration, params.maxDuration);
             }}
             className="ml-4 px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
           >

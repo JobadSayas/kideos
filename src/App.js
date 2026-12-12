@@ -7,7 +7,7 @@ import PasswordPopup from './components/PasswordPopup';
 import { pickLiveVideo, pickNextVideo } from './nextVideo';
 
 function App() {
-  const version = 'v6.2';
+  const version = 'v6.3';
   const [currentView, setCurrentView] = useState('catalog');
   const [currentVideo, setCurrentVideo] = useState({ url: null, cover: null, id: null, collection: null, autoPlay: false });
   const [catalogVideos, setCatalogVideos] = useState([]);
@@ -260,6 +260,12 @@ function App() {
       localStorage.setItem('selectedCollections', JSON.stringify(collections));
       localStorage.setItem('tagsInclude', settings.tagsInclude || '');
       localStorage.setItem('tagsExclude', settings.tagsExclude || '');
+      if (Object.prototype.hasOwnProperty.call(settings, 'minDuration')) {
+        localStorage.setItem('minDuration', settings.minDuration == null || settings.minDuration === '' ? '' : String(settings.minDuration));
+      }
+      if (Object.prototype.hasOwnProperty.call(settings, 'maxDuration')) {
+        localStorage.setItem('maxDuration', settings.maxDuration == null || settings.maxDuration === '' ? '' : String(settings.maxDuration));
+      }
       localStorage.setItem('settingsUpdatedAt', String(updatedAt));
 
       setTimeLeft(seconds);
@@ -316,6 +322,14 @@ function App() {
         const tagsExclude = localStorage.getItem('tagsExclude') || '';
         if (tagsInclude.trim()) apiUrl += `&tags_include=${encodeURIComponent(tagsInclude.trim())}`;
         if (tagsExclude.trim()) apiUrl += `&tags_exclude=${encodeURIComponent(tagsExclude.trim())}`;
+        const minDuration = localStorage.getItem('minDuration') || '';
+        const maxDuration = localStorage.getItem('maxDuration') || '';
+        if (minDuration !== '' && Number.isFinite(Number(minDuration))) {
+          apiUrl += `&min_duration=${encodeURIComponent(minDuration)}`;
+        }
+        if (maxDuration !== '' && Number.isFinite(Number(maxDuration))) {
+          apiUrl += `&max_duration=${encodeURIComponent(maxDuration)}`;
+        }
 
         const response = await fetch(apiUrl);
         const data = await response.json();
