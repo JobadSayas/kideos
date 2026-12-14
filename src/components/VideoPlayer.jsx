@@ -91,8 +91,8 @@ const VideoPlayer = ({
   registerRef.current = registerVideoPlay;
 
   const startBreak = (action) => {
-    if (inBreakRef.current) return;
-    if (playbackRef.current.timeLeft <= 0) return;
+    if (inBreakRef.current) return false;
+    if (playbackRef.current.timeLeft <= 0) return false;
 
     inBreakRef.current = true;
     wantsAutoPlayRef.current = false;
@@ -109,6 +109,7 @@ const VideoPlayer = ({
     } catch (error) {
       console.error('Error al pausar para el descanso:', error);
     }
+    return true;
   };
 
   const finishBreak = () => {
@@ -338,7 +339,11 @@ const VideoPlayer = ({
         if (playback.timeLeft <= 0) return;
         const continuePlaying = playback.liveMode || playback.autoplayEnabled;
         if (playback.breakEnabled) {
-          playback.startBreak(continuePlaying ? 'next' : 'catalog');
+          if (continuePlaying && playback.startBreak('resume')) {
+            playback.onNext({ autoPlay: false });
+          } else if (!continuePlaying) {
+            playback.startBreak('catalog');
+          }
         } else if (continuePlaying) {
           playback.onNext();
         }

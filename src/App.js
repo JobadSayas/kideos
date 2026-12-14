@@ -10,7 +10,7 @@ import ControlScreen from './components/ControlScreen';
 import { pickLiveVideo, pickNextVideo } from './nextVideo';
 
 function App() {
-  const version = 'v6.6';
+  const version = 'v6.7';
   const [currentView, setCurrentView] = useState('catalog');
   const [currentVideo, setCurrentVideo] = useState({ url: null, cover: null, id: null, collection: null, autoPlay: false });
   const [catalogVideos, setCatalogVideos] = useState([]);
@@ -194,7 +194,7 @@ function App() {
     }
   };
 
-  const playNext = useCallback(() => {
+  const playNext = useCallback((options = {}) => {
     if (timeLeft <= 0) return;
 
     const liveVideo = liveMode ? pickLiveVideo(catalogVideos, currentVideo?.id) : null;
@@ -215,7 +215,7 @@ function App() {
       cover: result.video.cover,
       id: result.video.id,
       collection: result.video.collection,
-      autoPlay: true
+      autoPlay: options.autoPlay !== false
     });
   }, [timeLeft, currentVideo, catalogVideos, playedIds, liveMode]);
 
