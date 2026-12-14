@@ -9,7 +9,6 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
   });
   const [languageMode, setLanguageMode] = useState(() => localStorage.getItem('languageMode') || 't');
   const [filterMode, setFilterMode] = useState(() => localStorage.getItem('filterMode') || 'v');
-  const [debugMode, setDebugMode] = useState(() => localStorage.getItem('debugMode') === 'true');
   const [autoplay, setAutoplay] = useState(() => localStorage.getItem('autoplay') === 'true');
   const [liveMode, setLiveMode] = useState(() => localStorage.getItem('liveMode') === 'true');
   const [breakEnabled, setBreakEnabled] = useState(() => localStorage.getItem('breakEnabled') === 'true');
@@ -101,7 +100,7 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
       timeMinutes: minutes,
       languageMode,
       filterMode,
-      debugMode,
+      debugMode: false,
       autoplay,
       liveMode,
       breakEnabled,
@@ -125,7 +124,7 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
 
     localStorage.setItem('languageMode', languageMode);
     localStorage.setItem('filterMode', filterMode);
-    localStorage.setItem('debugMode', debugMode.toString());
+    localStorage.setItem('debugMode', 'false');
     localStorage.setItem('autoplay', autoplay.toString());
     localStorage.setItem('liveMode', liveMode.toString());
     localStorage.setItem('breakEnabled', breakEnabled.toString());
@@ -165,7 +164,7 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
       if (onSettingsChange) onSettingsChange(payload);
       onClose();
     } catch (err) {
-      setSaveError('Error de conexión: ' + err.message);
+      setSaveError('Connection error: ' + err.message);
     } finally {
       setSaving(false);
     }
@@ -250,7 +249,7 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
                   onChange={(e) => setFilterMode(e.target.value)}
                   className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white focus:outline-none focus:border-blue-500"
                 >
-                  <option value="v">Videos</option>
+                  <option value="v">Video</option>
                   <option value="m">Music</option>
                   <option value="r">Radio</option>
                 </select>
@@ -348,26 +347,6 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
             </div>
 
             <div className="flex items-center gap-6 pt-2">
-                <div className="flex items-center gap-3">
-                  <label className="text-gray-300 text-sm font-medium">
-                    Debug
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setDebugMode(!debugMode)}
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                      debugMode ? 'bg-yellow-500' : 'bg-gray-600'
-                    }`}
-                    aria-pressed={debugMode}
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                        debugMode ? 'translate-x-6' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
-                </div>
-
                 <div className="flex items-center gap-3">
                   <label className="text-gray-300 text-sm font-medium flex items-center gap-2">
                     <i className="fa-solid fa-rotate"></i>

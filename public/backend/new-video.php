@@ -86,18 +86,20 @@ if ($music !== 0 && $music !== 1) {
     exit;
 }
 
+$facts = youtubeVideoFacts($url);
 $hasDuration = ensureCatalogDurationColumn($conn);
-$durationMinutes = $hasDuration ? youtubeDurationMinutes($url) : null;
+$durationMinutes = $hasDuration ? $facts['minutes'] : null;
 if ($durationMinutes !== null) $durationMinutes = (string)$durationMinutes;
+$title = $facts['title'];
 
 if ($hasDuration) {
     $sql = "INSERT INTO VideoKidsCatalog 
-            (url, cover, collection, language, description, tags, music, album, ethan, duration_minutes) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            (url, cover, collection, language, title, description, tags, music, album, ethan, duration_minutes) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 } else {
     $sql = "INSERT INTO VideoKidsCatalog 
-            (url, cover, collection, language, description, tags, music, album, ethan) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            (url, cover, collection, language, title, description, tags, music, album, ethan) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 }
 
 $stmt = $conn->prepare($sql);
@@ -113,11 +115,12 @@ if (!$stmt) {
 // Vincular parámetros
 if ($hasDuration) {
     $stmt->bind_param(
-        "ssssssisss",
+        "sssssssisss",
         $url,
         $cover,
         $collection,
         $language,
+        $title,
         $description,
         $tags,
         $music,
@@ -127,11 +130,12 @@ if ($hasDuration) {
     );
 } else {
     $stmt->bind_param(
-        "ssssssiss",
+        "sssssssiss",
         $url,
         $cover,
         $collection,
         $language,
+        $title,
         $description,
         $tags,
         $music,
@@ -154,6 +158,7 @@ if ($stmt->execute()) {
             'cover' => $cover,
             'collection' => $collection,
             'language' => $language,
+            'title' => $title,
             'description' => $description,
             'tags' => $tags,
             'music' => (bool)$music,

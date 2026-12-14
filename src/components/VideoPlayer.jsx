@@ -6,6 +6,7 @@ const MIN_WATCH_BEFORE_SKIP_BREAK_MS = 60 * 1000;
 
 const VideoPlayer = ({
   url,
+  videoId,
   videoCover,
   autoPlay,
   autoplayEnabled,
@@ -19,6 +20,9 @@ const VideoPlayer = ({
   breakEveryMinutes,
   breakDurationSeconds,
   pauseAfterBreak = true,
+  onPlaybackSample,
+  forceBreak = false,
+  onForceBreakHandled,
 }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [breakLeft, setBreakLeft] = useState(null);
@@ -66,7 +70,7 @@ const VideoPlayer = ({
     try {
       const response = await axios.post(
         'https://videokids.efficientfy.com/backend/insert-history.php',
-        { videoName: videoCover },
+        { videoName: videoCover, videoId },
         {
           headers: {
             'Content-Type': 'application/json'
@@ -158,6 +162,35 @@ const VideoPlayer = ({
   };
 
   finishBreakRef.current = finishBreak;
+  const startBreakRef = useRef(startBreak);
+  startBreakRef.current = startBreak;
+
+  useEffect(() => {
+    if (!forceBreak) return;
+    playedSecondsRef.current = 0;
+    startBreakRef.current('resume');
+    onForceBreakHandled?.();
+  }, [forceBreak, onForceBreakHandled]);
+
+  useEffect(() => {
+    if (!onPlaybackSample) return undefined;
+    const send = () => {
+      let positionSeconds = 0;
+      try {
+        positionSeconds = Math.max(0, Math.floor(playerRef.current?.getCurrentTime?.() || 0));
+      } catch (error) {
+        positionSeconds = 0;
+      }
+      onPlaybackSample({
+        positionSeconds,
+        isPlaying,
+        inBreak: inBreakRef.current
+      });
+    };
+    send();
+    const interval = setInterval(send, 1000);
+    return () => clearInterval(interval);
+  }, [onPlaybackSample, isPlaying]);
 
   playbackRef.current = {
     url,
@@ -459,13 +492,13 @@ const VideoPlayer = ({
               {filterMode === 'r' ? (
                 <>
                   <i className="fa-solid fa-radio text-6xl mb-4 text-purple-500"></i>
-                  <p className="text-xl">Modo Radio</p>
-                  <p className="text-sm text-gray-400 mt-2">Reproduciendo audio</p>
+                  <p className="text-xl">Radio</p>
+                  <p className="text-sm text-gray-400 mt-2">Playing audio</p>
                 </>
               ) : (
                 <img
                   src={`/covers/${videoCover}a.png`}
-                  alt="Álbum"
+                  alt="Album"
                   className="w-[300px] h-[300px] rounded-lg mx-auto mb-4 object-cover"
                   onError={(e) => {
                     e.target.src = `/covers/${videoCover}.png`;
@@ -488,7 +521,7 @@ const VideoPlayer = ({
         <button
           onClick={handleNext}
           disabled={timeLeft <= 0}
-          title="Siguiente video"
+          title="Next video"
           className="fixed top-6 right-6 z-[60] px-6 py-2 text-white rounded-full w-[60px] h-[60px] flex justify-center items-center border-[3px] border-white bg-black bg-opacity-70 hover:bg-opacity-90 transition-all disabled:opacity-50"
         >
           <i className="fa-solid fa-arrow-right text-2xl" />
@@ -510,7 +543,7 @@ const VideoPlayer = ({
               onClick={seekBackward}
               className="px-4 py-2 text-white rounded-full w-[50px] h-[50px] flex justify-center items-center border-2 border-white bg-black bg-opacity-70 hover:bg-opacity-90 transition-all"
               disabled={timeLeft <= 0}
-              title="Retroceder 15 segundos"
+              title="Back 15 seconds"
             >
               <i className="fa-solid fa-angles-left text-xl"></i>
             </button>
@@ -519,7 +552,7 @@ const VideoPlayer = ({
               onClick={seekForward}
               className="px-4 py-2 text-white rounded-full w-[50px] h-[50px] flex justify-center items-center border-2 border-white bg-black bg-opacity-70 hover:bg-opacity-90 transition-all"
               disabled={timeLeft <= 0}
-              title="Adelantar 15 segundos"
+              title="Forward 15 seconds"
             >
               <i className="fa-solid fa-angles-right text-xl"></i>
             </button>

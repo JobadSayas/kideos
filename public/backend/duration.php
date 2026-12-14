@@ -35,19 +35,30 @@ function youtubeVideoId($url) {
     return '';
 }
 
-function youtubeDurationMinutes($url) {
+function youtubeVideoFacts($url) {
     $videoId = youtubeVideoId($url);
-    if ($videoId === '') return null;
+    if ($videoId === '') return ['minutes' => null, 'title' => null];
 
-    $watchUrl = 'https://www.youtube.com/watch?v=' . rawurlencode($videoId);
-    $html = httpGet($watchUrl);
-    if ($html === '' || !preg_match('/"lengthSeconds":"(\d+)"/', $html, $matches)) {
-        return null;
+    $html = httpGet('https://www.youtube.com/watch?v=' . rawurlencode($videoId));
+    $minutes = null;
+    if ($html !== '' && preg_match('/"lengthSeconds":"(\d+)"/', $html, $matches)) {
+        $seconds = (int)$matches[1];
+        if ($seconds > 0) $minutes = round($seconds / 60, 2);
     }
 
-    $seconds = (int)$matches[1];
-    if ($seconds <= 0) return null;
-    return round($seconds / 60, 2);
+    $title = null;
+    if ($html !== '' && preg_match('/<meta property="og:title" content="([^"]*)"/', $html, $matches)) {
+        $title = html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $title = preg_replace('/\s+-\s+YouTube$/', '', $title);
+        $title = trim($title);
+        if ($title === '') $title = null;
+    }
+
+    return ['minutes' => $minutes, 'title' => $title];
+}
+
+function youtubeDurationMinutes($url) {
+    return youtubeVideoFacts($url)['minutes'];
 }
 
 function httpGet($url) {

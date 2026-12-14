@@ -36,9 +36,9 @@ const MultiSelectDropdown = ({ options, selectedValues, onChange, placeholder, l
   };
 
   const getDisplayText = () => {
-    if (selectedValues.length === 0) return placeholder || 'Seleccionar...';
-    if (selectedValues.length === options.length) return 'Todos seleccionados';
-    return `${selectedValues.length} seleccionados`;
+    if (selectedValues.length === 0) return placeholder || 'Select...';
+    if (selectedValues.length === options.length) return 'All selected';
+    return `${selectedValues.length} selected`;
   };
 
   return (
@@ -68,7 +68,7 @@ const MultiSelectDropdown = ({ options, selectedValues, onChange, placeholder, l
                 onChange={handleSelectAll}
                 className="mr-2"
               />
-              <span className="text-white text-sm">Seleccionar todos</span>
+              <span className="text-white text-sm">Select all</span>
             </label>
           </div>
           

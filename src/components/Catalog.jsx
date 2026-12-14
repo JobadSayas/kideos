@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getYouTubeThumbnail } from '../youtube';
 
-const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentCollection }) => {
+const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentCollection, debugMode = false }) => {
   const [loadedImages, setLoadedImages] = useState({});
   const [groupedVideos, setGroupedVideos] = useState({});
   const [groupedVideosRandomOrder, setGroupedVideosRandomOrder] = useState([]);
@@ -19,7 +19,7 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
     return {
       filterMode: localStorage.getItem('filterMode') || 'v',
       languageMode: localStorage.getItem('languageMode') || 't',
-      debugMode: localStorage.getItem('debugMode') === 'true',
+      debugMode,
       selectedCollections: JSON.parse(localStorage.getItem('selectedCollections') || '[]'),
       tagsInclude: localStorage.getItem('tagsInclude') || '',
       tagsExclude: localStorage.getItem('tagsExclude') || '',
@@ -292,7 +292,7 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
   const handleDeleteClick = async (video, e) => {
     e.stopPropagation();
     
-    const confirmDelete = window.confirm(`¿Estás seguro de que quieres eliminar el video "${video.cover}"? Esta acción no se puede deshacer.`);
+    const confirmDelete = window.confirm(`Delete "${video.title || video.id}"? This cannot be undone.`);
     
     if (!confirmDelete) return;
     
@@ -315,11 +315,11 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
         window.dispatchEvent(new CustomEvent('localStorageChange'));
       } else {
         console.error('❌ Error al eliminar:', result.error);
-        alert(`Error al eliminar: ${result.error}`);
+        alert(`Could not delete: ${result.error}`);
       }
     } catch (error) {
       console.error('❌ Error de conexión:', error);
-      alert(`Error de conexión: ${error.message}`);
+      alert(`Connection error: ${error.message}`);
     } finally {
       setDeletingVideoId(null);
     }
@@ -330,10 +330,10 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
       <div className="w-full p-6 overflow-y-auto h-[calc(100vh-40px)] flex items-center justify-center">
         <div className="text-white text-xl">
           <i className="fa fa-spinner fa-spin mr-2"></i>
-          Cargando videos...
+          Loading videos...
           <div className="text-sm text-gray-400 mt-2">
-            Filtro: {currentParams.filterMode === 'v' ? 'Videos' : currentParams.filterMode === 'm' ? 'Música' : 'Radio'} | 
-            Idioma: {currentParams.languageMode === 'es' ? 'Español' : currentParams.languageMode === 'en' ? 'Inglés' : 'Todos'}
+            Filter: {currentParams.filterMode === 'v' ? 'Video' : currentParams.filterMode === 'm' ? 'Music' : 'Radio'} | 
+            Language: {currentParams.languageMode === 'es' ? 'Es' : currentParams.languageMode === 'en' ? 'En' : 'All'}
           </div>
         </div>
       </div>
@@ -353,7 +353,7 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
             }}
             className="ml-4 px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
           >
-            Reintentar
+            Retry
           </button>
         </div>
       </div>
@@ -364,11 +364,11 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
     return (
       <div className="w-full p-6 overflow-y-auto h-[calc(100vh-40px)] flex items-center justify-center">
         <div className="text-white text-xl">
-          No hay videos disponibles con los filtros seleccionados.
+          No videos match the selected filters.
           <div className="text-sm text-gray-400 mt-2">
-            Filtro: {currentParams.filterMode} | Idioma: {currentParams.languageMode}
-            {currentParams.selectedCollections.length > 0 && ` | Colecciones: ${currentParams.selectedCollections.length} seleccionadas`}
-            {(currentParams.tagsInclude || currentParams.tagsExclude) && ` | Tags: ${currentParams.tagsInclude ? 'incluir ' + currentParams.tagsInclude : ''}${currentParams.tagsExclude ? 'excluir ' + currentParams.tagsExclude : ''}`}
+            Filter: {currentParams.filterMode} | Language: {currentParams.languageMode}
+            {currentParams.selectedCollections.length > 0 && ` | Collections: ${currentParams.selectedCollections.length} selected`}
+            {(currentParams.tagsInclude || currentParams.tagsExclude) && ` | Tags: ${currentParams.tagsInclude ? 'include ' + currentParams.tagsInclude : ''}${currentParams.tagsExclude ? ' exclude ' + currentParams.tagsExclude : ''}`}
           </div>
         </div>
       </div>
@@ -390,14 +390,14 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
       {currentParams.debugMode && (
         <div className="mb-6 p-4 bg-yellow-900 bg-opacity-30 border border-yellow-700 rounded-lg">
           <h2 className="text-yellow-400 text-lg font-bold mb-2">
-            <i className="fa fa-bug mr-2"></i> Modo Debug Activo
+            <i className="fa fa-bug mr-2"></i> Debug mode
           </h2>
           <p className="text-yellow-300 text-sm">
-            Mostrando detalles técnicos. Total videos: {allVideos.length}
+            Showing technical details. Total videos: {allVideos.length}
           </p>
           <p className="text-yellow-200 text-xs mt-2">
-            Filtros actuales: {currentParams.filterMode} | Idioma: {currentParams.languageMode}
-            {currentParams.selectedCollections.length > 0 && ` | Colecciones: ${currentParams.selectedCollections.join(', ')}`}
+            Current filters: {currentParams.filterMode} | Language: {currentParams.languageMode}
+            {currentParams.selectedCollections.length > 0 && ` | Collections: ${currentParams.selectedCollections.join(', ')}`}
             {currentParams.tagsInclude && ` | Tags Include: ${currentParams.tagsInclude}`}
             {currentParams.tagsExclude && ` | Tags Exclude: ${currentParams.tagsExclude}`}
           </p>
@@ -405,7 +405,7 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
             onClick={() => setParamsVersion(prev => prev + 1)}
             className="mt-2 px-3 py-1 bg-yellow-600 text-white text-xs rounded hover:bg-yellow-700"
           >
-            Forzar recarga
+            Reload
           </button>
         </div>
       )}
@@ -413,7 +413,7 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
       {userType !== 'e' && recommendedVideos.length > 0 && (
         <div className="border-white-200 border-b py-6">
           <h2 className="text-white text-2xl font-bold mb-4">
-            <i className='fa fa-star'></i> Recomendados
+            <i className='fa fa-star'></i> Recommended
           </h2>
           <div className={getGridClass()}>
             {recommendedVideos.map((video, index) => (
@@ -433,23 +433,22 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
                   )}
                   {(!getImageToShow(video) || loadedImages[video.id] === false) && (
                     <div className="w-full h-full bg-gray-800 flex items-center justify-center">
-                      <span className="text-gray-400 text-sm">Imagen no disponible</span>
+                      <span className="text-gray-400 text-sm">Image unavailable</span>
                     </div>
                   )}
                 </div>
                 
                 {currentParams.debugMode && (
                   <div className="mt-2 p-2 bg-gray-900 bg-opacity-80 rounded text-xs">
-                    <div className="text-white font-bold mb-1 truncate">ID: {video.id}</div>
+                    <div className="text-white font-bold mb-1 truncate">Id: {video.id}</div>
                     <div className="text-gray-300 space-y-1">
-                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('cover', video.cover) }} />
-                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('collection', video.collection) }} />
-                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('language', video.language) }} />
-                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('description', video.description) }} />
-                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('tags', video.tags) }} />
-                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('music', video.music ? 'true' : 'false') }} />
-                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('album', video.album) }} />
-                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('ethan', video.ethan) }} />
+                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('Title', video.title) }} />
+                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('Collection', video.collection) }} />
+                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('Language', video.language) }} />
+                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('Description', video.description) }} />
+                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('Tags', video.tags) }} />
+                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('Music', video.music ? 'True' : 'False') }} />
+                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('Ethan', video.ethan) }} />
                     </div>
                     <div className="flex gap-2 mt-2">
                       <button
@@ -457,7 +456,7 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
                         className="flex-1 px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs rounded flex items-center justify-center gap-1"
                       >
                         <i className="fa fa-edit text-xs"></i>
-                        Editar
+                        Edit
                       </button>
                       <button
                         onClick={(e) => handleDeleteClick(video, e)}
@@ -469,7 +468,7 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
                         ) : (
                           <i className="fa fa-trash text-xs"></i>
                         )}
-                        Eliminar
+                        Delete
                       </button>
                     </div>
                   </div>
@@ -503,23 +502,22 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
                   )}
                   {(!getImageToShow(video) || loadedImages[video.id] === false) && (
                     <div className="w-full h-full bg-gray-800 flex items-center justify-center">
-                      <span className="text-gray-400 text-sm">Imagen no disponible</span>
+                      <span className="text-gray-400 text-sm">Image unavailable</span>
                     </div>
                   )}
                 </div>
                 
                 {currentParams.debugMode && (
                   <div className="mt-2 p-2 bg-gray-900 bg-opacity-80 rounded text-xs">
-                    <div className="text-white font-bold mb-1 truncate">ID: {video.id}</div>
+                    <div className="text-white font-bold mb-1 truncate">Id: {video.id}</div>
                     <div className="text-gray-300 space-y-1">
-                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('cover', video.cover) }} />
-                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('collection', video.collection) }} />
-                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('language', video.language) }} />
-                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('description', video.description) }} />
-                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('tags', video.tags) }} />
-                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('music', video.music ? 'true' : 'false') }} />
-                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('album', video.album) }} />
-                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('ethan', video.ethan) }} />
+                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('Title', video.title) }} />
+                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('Collection', video.collection) }} />
+                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('Language', video.language) }} />
+                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('Description', video.description) }} />
+                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('Tags', video.tags) }} />
+                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('Music', video.music ? 'True' : 'False') }} />
+                      <div dangerouslySetInnerHTML={{ __html: formatDebugField('Ethan', video.ethan) }} />
                     </div>
                     <div className="flex gap-2 mt-2">
                       <button
@@ -527,7 +525,7 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
                         className="flex-1 px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs rounded flex items-center justify-center gap-1"
                       >
                         <i className="fa fa-edit text-xs"></i>
-                        Editar
+                        Edit
                       </button>
                       <button
                         onClick={(e) => handleDeleteClick(video, e)}
@@ -539,7 +537,7 @@ const Catalog = ({ onVideoSelect, userType, onEditVideo, onVideosLoaded, recentC
                         ) : (
                           <i className="fa fa-trash text-xs"></i>
                         )}
-                        Eliminar
+                        Delete
                       </button>
                     </div>
                   </div>

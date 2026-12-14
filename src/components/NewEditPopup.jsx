@@ -244,11 +244,11 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
   // Validación básica del formulario
   const validateForm = () => {
     if (!getYouTubeVideoId(formData.url)) {
-      setError('Pega un enlace válido de YouTube');
+      setError('Paste a valid YouTube link');
       return false;
     }
     if (!formData.collection.trim()) {
-      setError('La colección es requerida');
+      setError('Collection is required');
       return false;
     }
     return true;
@@ -323,11 +323,11 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
           if (onSave) onSave();
         }, 1500);
       } else {
-        setError(result.error || 'Error al guardar el video');
+        setError(result.error || 'Could not save the video');
         console.error('❌ Error en respuesta:', result);
       }
     } catch (err) {
-      setError('Error de conexión: ' + err.message);
+      setError('Connection error: ' + err.message);
       console.error('❌ Error en fetch:', err);
     } finally {
       setLoading(false);
@@ -356,13 +356,13 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
         <div className="sticky top-0 bg-gray-800 px-6 py-4 border-b border-gray-700 flex justify-between items-center">
           <div>
             <h2 className="text-xl font-bold text-white">
-              {mode === 'new' ? 'Nuevo Video' : `Editar Video ID: ${formData.id}`}
+              {mode === 'new' ? 'New video' : `Edit video ${formData.id}`}
             </h2>
           </div>
           <button
             onClick={handleClose}
             className="text-gray-400 hover:text-white text-2xl"
-            aria-label="Cerrar"
+            aria-label="Close"
           >
             &times;
           </button>
@@ -381,7 +381,7 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
           {success && (
             <div className="mb-4 p-3 bg-green-900 bg-opacity-30 border border-green-700 rounded text-green-300">
               <i className="fa fa-check-circle mr-2"></i>
-              ¡Video guardado exitosamente! Cerrando...
+              Video saved. Closing...
             </div>
           )}
 
@@ -390,14 +390,14 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
             {/* Línea 1: URL del Video */}
             <div>
               <label className="block text-gray-300 text-sm font-medium mb-1">
-                URL del Video <span className="text-red-500">*</span>
+                Video URL <span className="text-red-500">*</span>
               </label>
               <input
                 type="url"
                 name="url"
                 value={formData.url}
                 onChange={handleUrlChange}
-                placeholder="Pega el enlace de Compartir"
+                placeholder="Paste the share link"
                 className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white focus:outline-none focus:border-blue-500"
                 required
               />
@@ -414,7 +414,7 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
                 className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
               />
               <label htmlFor="music" className="ml-2 text-gray-300">
-                Música
+                Music
               </label>
             </div>
 
@@ -423,12 +423,12 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
               {/* Colección con dropdown personalizado */}
               <div className="relative md:col-span-2" ref={dropdownRef}>
                 <label className="block text-gray-300 text-sm font-medium mb-1">
-                  Colección <span className="text-red-500">*</span>
+                  Collection <span className="text-red-500">*</span>
                   <button
                     type="button"
                     onClick={refreshCollections}
                     className="ml-2 text-xs text-gray-400 hover:text-blue-400"
-                    title="Refrescar lista de colecciones"
+                    title="Refresh collections"
                   >
                     <i className="fa fa-refresh"></i>
                   </button>
@@ -443,7 +443,7 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
                     onChange={handleCollectionChange}
                     onFocus={handleCollectionFocus}
                     onBlur={handleCollectionBlur}
-                    placeholder="Escribe o selecciona colección"
+                    placeholder="Type or select a collection"
                     className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white focus:outline-none focus:border-blue-500 pr-10"
                     required
                   />
@@ -464,11 +464,11 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
                     {loadingCollections ? (
                       <div className="p-3 text-center text-gray-400">
                         <i className="fa fa-spinner fa-spin mr-2"></i>
-                        Cargando colecciones...
+                        Loading collections...
                       </div>
                     ) : filteredCollections.length === 0 ? (
                       <div className="p-3 text-gray-400 text-center">
-                        No hay colecciones disponibles
+                        No collections available
                       </div>
                     ) : (
                       <>
@@ -493,7 +493,7 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
                         className="px-3 py-2 hover:bg-gray-700 cursor-pointer text-green-400 border-t border-gray-700"
                       >
                         <i className="fa fa-plus mr-2"></i>
-                        Crear nueva: "{formData.collection}"
+                        Create "{formData.collection}"
                       </div>
                     )}
                   </div>
@@ -502,13 +502,13 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
 
               <div>
                 <label className="block text-gray-300 text-sm font-medium mb-1">
-                  Miniatura
+                  Thumbnail
                 </label>
                 {getYouTubeThumbnail(formData.url) && !thumbnailFailed ? (
                   <img
                     key={getYouTubeVideoId(formData.url)}
                     src={getYouTubeThumbnail(formData.url)}
-                    alt="Miniatura del video"
+                    alt="Video thumbnail"
                     className="w-full aspect-video object-cover rounded border border-gray-700"
                     onLoad={(e) => {
                       if (e.currentTarget.naturalWidth > 120) return;
@@ -532,7 +532,7 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
                   />
                 ) : (
                   <div className="w-full aspect-video bg-gray-800 border border-gray-700 rounded flex items-center justify-center text-gray-500 text-xs text-center px-2">
-                    {formData.url ? 'Miniatura no disponible' : 'Pega la URL del video'}
+                    {formData.url ? 'Thumbnail unavailable' : 'Paste the video URL'}
                   </div>
                 )}
               </div>
@@ -543,7 +543,7 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
               {/* Idioma */}
               <div>
                 <label className="block text-gray-300 text-sm font-medium mb-1">
-                  Idioma
+                  Language
                 </label>
                 <select
                   name="language"
@@ -551,22 +551,22 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
                   onChange={handleInputChange}
                   className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white focus:outline-none focus:border-blue-500"
                 >
-                  <option value="ES">Español (ES)</option>
-                  <option value="EN">Inglés (EN)</option>
+                  <option value="ES">Spanish (Es)</option>
+                  <option value="EN">English (En)</option>
                 </select>
               </div>
 
               {/* Descripción */}
               <div>
                 <label className="block text-gray-300 text-sm font-medium mb-1">
-                  Descripción
+                  Description
                 </label>
                 <input
                   type="text"
                   name="description"
                   value={formData.description}
                   onChange={handleInputChange}
-                  placeholder="Descripción breve"
+                  placeholder="Short description"
                   className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white focus:outline-none focus:border-blue-500"
                 />
               </div>
@@ -596,7 +596,7 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
               className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded transition-colors"
               disabled={loading}
             >
-              Cancelar
+              Cancel
             </button>
             <button
               type="submit"
@@ -606,12 +606,12 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
               {loading ? (
                 <>
                   <i className="fa fa-spinner fa-spin"></i>
-                  Guardando...
+                  Saving...
                 </>
               ) : (
                 <>
                   <i className="fa fa-save"></i>
-                  {mode === 'new' ? 'Agregar Video' : 'Guardar Cambios'}
+                  {mode === 'new' ? 'Add video' : 'Save changes'}
                 </>
               )}
             </button>

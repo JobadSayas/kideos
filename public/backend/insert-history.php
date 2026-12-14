@@ -31,11 +31,29 @@ if (!isset($data["videoName"]) || empty(trim($data["videoName"]))) {
     exit;
 }
 
-$videoName = $conn->real_escape_string(trim($data["videoName"]));
-$datePlayed = date('Y-m-d H:i:00'); // Ahora usa la zona horaria CST
+$videoName = trim($data["videoName"]);
+$datePlayed = date('Y-m-d H:i:s');
+$videoId = isset($data["videoId"]) && $data["videoId"] !== '' && $data["videoId"] !== null
+    ? (int)$data["videoId"]
+    : null;
 
-// Versión mejorada con prepared statements para mayor seguridad
-$sql = "INSERT INTO VideoKidsHistory (videoName, datePlayed) VALUES (?, ?)";
+$hasVideoId = false;
+try {
+    $column = $conn->query("SHOW COLUMNS FROM VideoKidsHistory LIKE 'video_id'");
+    if ($column && $column->num_rows === 0) {
+        $conn->query("ALTER TABLE VideoKidsHistory ADD COLUMN video_id INT NULL");
+        $column = $conn->query("SHOW COLUMNS FROM VideoKidsHistory LIKE 'video_id'");
+    }
+    $hasVideoId = $column && $column->num_rows > 0;
+} catch (Throwable $e) {
+    $hasVideoId = false;
+}
+
+if ($hasVideoId) {
+    $sql = "INSERT INTO VideoKidsHistory (videoName, datePlayed, video_id) VALUES (?, ?, ?)";
+} else {
+    $sql = "INSERT INTO VideoKidsHistory (videoName, datePlayed) VALUES (?, ?)";
+}
 $stmt = $conn->prepare($sql);
 
 if ($stmt === false) {
@@ -47,7 +65,12 @@ if ($stmt === false) {
     exit;
 }
 
-$stmt->bind_param("ss", $videoName, $datePlayed);
+if ($hasVideoId) {
+    $videoIdParam = $videoId === null ? null : (string)$videoId;
+    $stmt->bind_param("sss", $videoName, $datePlayed, $videoIdParam);
+} else {
+    $stmt->bind_param("ss", $videoName, $datePlayed);
+}
 
 if ($stmt->execute()) {
     echo json_encode([

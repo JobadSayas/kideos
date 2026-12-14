@@ -4,10 +4,13 @@ import Catalog from './components/Catalog';
 import NewEditPopup from './components/NewEditPopup';
 import SettingsPopup from './components/SettingsPopup';
 import PasswordPopup from './components/PasswordPopup';
+import ParentChooser from './components/ParentChooser';
+import SidePanel from './components/SidePanel';
+import ControlScreen from './components/ControlScreen';
 import { pickLiveVideo, pickNextVideo } from './nextVideo';
 
 function App() {
-  const version = 'v6.4';
+  const version = 'v6.6';
   const [currentView, setCurrentView] = useState('catalog');
   const [currentVideo, setCurrentVideo] = useState({ url: null, cover: null, id: null, collection: null, autoPlay: false });
   const [catalogVideos, setCatalogVideos] = useState([]);
@@ -44,6 +47,19 @@ function App() {
   
   const [showPasswordPopup, setShowPasswordPopup] = useState(false);
   const [showSettingsPopup, setShowSettingsPopup] = useState(false);
+  const [showParentMenu, setShowParentMenu] = useState(false);
+  const [parentScreen, setParentScreen] = useState(null);
+  const [sideOpen, setSideOpen] = useState(false);
+  const [forceBreak, setForceBreak] = useState(false);
+  const playbackSampleRef = useRef({ positionSeconds: 0, isPlaying: false, inBreak: false });
+  const timeLeftRef = useRef(timeLeft);
+  const currentVideoRef = useRef(currentVideo);
+  const currentViewRef = useRef(currentView);
+  const parentScreenRef = useRef(parentScreen);
+  timeLeftRef.current = timeLeft;
+  currentVideoRef.current = currentVideo;
+  currentViewRef.current = currentView;
+  parentScreenRef.current = parentScreen;
 
   const checkForNewDayReset = () => {
     const savedTimeLimit = localStorage.getItem('timeLimit');
@@ -406,18 +422,128 @@ function App() {
     }
   };
 
+  const handlePlaybackSample = useCallback((sample) => {
+    playbackSampleRef.current = sample;
+  }, []);
+
+  const handleForceBreakHandled = useCallback(() => {
+    setForceBreak(false);
+  }, []);
+
   const handleOpenSettings = () => {
-    if (debugMode) {
-      setShowSettingsPopup(true);
-      return;
-    }
     setShowPasswordPopup(true);
   };
 
   const handlePasswordSuccess = () => {
     setShowPasswordPopup(false);
-    setShowSettingsPopup(true);
+    setShowParentMenu(true);
   };
+
+  const handleParentSelect = (choice) => {
+    setShowParentMenu(false);
+    if (choice === 'settings') {
+      setShowSettingsPopup(true);
+      return;
+    }
+    if (choice === 'catalog') {
+      setParentScreen('catalog');
+      setCurrentView('catalog');
+      setSideOpen(window.innerWidth >= 768);
+    }
+    if (choice === 'control') {
+      setParentScreen('control');
+      setSideOpen(window.innerWidth >= 768);
+    }
+  };
+
+  const handleSideSelect = (id) => {
+    if (id === 'logout') {
+      setParentScreen(null);
+      setSideOpen(false);
+      setShowSettingsPopup(false);
+      return;
+    }
+    if (id === 'settings') {
+      setShowSettingsPopup(true);
+      return;
+    }
+    if (id === 'add') {
+      openNewVideoPopup();
+      return;
+    }
+    if (id === 'catalog') {
+      setParentScreen('catalog');
+      setCurrentView('catalog');
+      return;
+    }
+    if (id === 'control') {
+      setParentScreen('control');
+    }
+  };
+
+  useEffect(() => {
+    const pullCommands = async () => {
+      if (parentScreenRef.current) return;
+      try {
+        const response = await fetch('https://videokids.efficientfy.com/backend/get-status.php');
+        const data = await response.json();
+        const command = data.status?.command;
+        if (!command?.at) return;
+        const seen = Number(localStorage.getItem('lastCommandAt') || 0);
+        if (command.at <= seen) return;
+        localStorage.setItem('lastCommandAt', String(command.at));
+        if (command.name === 'block') {
+          setTimeLeft(0);
+          localStorage.setItem('timeLeft', '0');
+          setIsTimerRunning(false);
+        } else if (command.name === 'add') {
+          const extra = (Number(command.minutes) || 0) * 60;
+          setTimeLeft((prev) => {
+            const next = prev + extra;
+            localStorage.setItem('timeLeft', String(next));
+            return next;
+          });
+        } else if (command.name === 'break') {
+          setForceBreak(true);
+        }
+      } catch (error) {
+        console.error('No se pudieron leer las órdenes:', error);
+      }
+    };
+
+    const publishStatus = async () => {
+      if (parentScreenRef.current) return;
+      const sample = playbackSampleRef.current;
+      const view = currentViewRef.current;
+      const video = currentVideoRef.current;
+      try {
+        await fetch('https://videokids.efficientfy.com/backend/save-status.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            videoId: view === 'player' ? video.id : null,
+            positionSeconds: view === 'player' ? sample.positionSeconds : 0,
+            timeLeftSeconds: timeLeftRef.current,
+            isPlaying: view === 'player' && sample.isPlaying && !sample.inBreak,
+            inBreak: view === 'player' && !!sample.inBreak
+          })
+        });
+      } catch (error) {
+        console.error('No se pudo publicar el estado:', error);
+      }
+    };
+
+    const tick = () => {
+      pullCommands();
+      publishStatus();
+    };
+    const start = setTimeout(tick, 2000);
+    const interval = setInterval(tick, 60000);
+    return () => {
+      clearTimeout(start);
+      clearInterval(interval);
+    };
+  }, []);
 
   const timerColor = timeLeft <= 5 * 60 ? 'text-red-500' : 'text-white';
 
@@ -432,10 +558,10 @@ function App() {
 
   const getFilterText = (mode) => {
     switch (mode) {
-      case 'v': return 'VIDEOS';
-      case 'm': return 'MÚSICA';
-      case 'r': return 'RADIO';
-      default: return 'VIDEOS';
+      case 'v': return 'Video';
+      case 'm': return 'Music';
+      case 'r': return 'Radio';
+      default: return 'Video';
     }
   };
 
@@ -450,27 +576,53 @@ function App() {
 
   const getLanguageText = (mode) => {
     switch (mode) {
-      case 'es': return 'ES';
-      case 'en': return 'EN';
-      case 't': return 'TODOS';
-      default: return 'TODOS';
+      case 'es': return 'Es';
+      case 'en': return 'En';
+      case 't': return 'All';
+      default: return 'All';
     }
   };
 
-  const getDebugColor = () => {
-    return debugMode ? 'bg-yellow-500 text-black' : '';
-  };
+  const showControl = parentScreen === 'control';
+  const showCatalog = !showControl && (
+    parentScreen === 'catalog'
+      ? currentView !== 'player'
+      : currentView === 'catalog' && !liveMode
+  );
+  const showPlayer = !showControl && !showCatalog && !!currentVideo.url;
 
   return (
-    <div className="w-full h-full bg-black relative">
-      {/* Botón de configuración (engranaje visible) */}
-      <button 
-        onClick={handleOpenSettings}
-        className="absolute top-[10px] left-[10px] bg-black bg-opacity-70 hover:bg-opacity-100 text-white z-[60] w-[40px] h-[40px] rounded-full flex items-center justify-center transition-all"
-      >
-        <i className="fa-solid fa-gear text-xl"></i>
-      </button>
+    <div className="w-full h-full bg-black flex">
+      {parentScreen && (
+        <SidePanel
+          open={sideOpen}
+          active={parentScreen}
+          onToggle={setSideOpen}
+          onSelect={handleSideSelect}
+        />
+      )}
+      <div className="relative flex-1 min-w-0 h-full">
+      {!parentScreen && (
+        <button 
+          onClick={handleOpenSettings}
+          className="absolute top-[10px] left-[10px] bg-black bg-opacity-70 hover:bg-opacity-100 text-white z-[60] w-[40px] h-[40px] rounded-full flex items-center justify-center transition-all"
+        >
+          <i className="fa-solid fa-gear text-xl"></i>
+        </button>
+      )}
+      {parentScreen === 'catalog' && !sideOpen && (
+        <button
+          type="button"
+          onClick={() => setSideOpen(true)}
+          className="absolute top-[10px] left-[10px] bg-black bg-opacity-70 hover:bg-opacity-100 text-white z-[60] w-[40px] h-[40px] rounded-full flex items-center justify-center"
+          aria-label="Menu"
+        >
+          <i className="fa-solid fa-bars text-xl"></i>
+        </button>
+      )}
 
+      {!showControl && (
+      <>
       <div className="absolute top-[10px] left-1/2 transform -translate-x-1/2 text-white text-lg font-bold bg-black bg-opacity-70 px-4 py-1 rounded-full z-50 flex items-center gap-2">
         <i className="fa-solid fa-clock"></i>
         <span className={timerColor}>{formatTime(timeLeft)}</span>
@@ -480,9 +632,9 @@ function App() {
         <span className={`${getFilterColor(filterMode)} px-2 py-1 rounded text-xs font-bold`}>
           {getFilterText(filterMode)}
         </span>
-        {debugMode && (
-          <span className={`${getDebugColor()} px-2 py-1 rounded text-xs font-bold animate-pulse`}>
-            DEBUG
+        {parentScreen && (
+          <span className="bg-yellow-500 text-black px-2 py-1 rounded text-xs font-bold">
+            Parent
           </span>
         )}
         {autoplay && <i className="fa-solid fa-rotate" title="Autoplay"></i>}
@@ -494,20 +646,38 @@ function App() {
       <div className={`absolute top-[10px] text-white text-sm ${currentView === 'player' && !liveMode ? 'right-[100px]' : 'right-[30px]'}`}>
         {version}
       </div>
+      </>
+      )}
 
-      {liveMode && !currentVideo.url ? (
-        <div className="w-full h-full bg-black" />
-      ) : currentView === 'catalog' && !liveMode ? (
+      {showControl ? (
+        <ControlScreen
+          version={version}
+          sideOpen={sideOpen}
+          onToggleSide={setSideOpen}
+          languageMode={languageMode}
+          filterMode={filterMode}
+          autoplay={autoplay}
+          liveMode={liveMode}
+          breakEnabled={breakEnabled}
+          pauseAfterBreak={pauseAfterBreak}
+          getLanguageColor={getLanguageColor}
+          getLanguageText={getLanguageText}
+          getFilterColor={getFilterColor}
+          getFilterText={getFilterText}
+        />
+      ) : showCatalog ? (
         <Catalog 
           onVideoSelect={handleVideoSelect} 
           userType={userType}
           onEditVideo={openEditVideoPopup}
           onVideosLoaded={handleVideosLoaded}
           recentCollection={currentVideo.collection}
+          debugMode={parentScreen === 'catalog'}
         />
-      ) : (
+      ) : showPlayer ? (
         <VideoPlayer 
           url={currentVideo.url}
+          videoId={currentVideo.id}
           videoCover={currentVideo.cover}
           autoPlay={currentVideo.autoPlay}
           autoplayEnabled={autoplay}
@@ -521,10 +691,15 @@ function App() {
           timeLeft={timeLeft}
           setIsTimerRunning={setIsTimerRunning}
           filterMode={filterMode}
+          onPlaybackSample={handlePlaybackSample}
+          forceBreak={forceBreak}
+          onForceBreakHandled={handleForceBreakHandled}
         />
+      ) : (
+        <div className="w-full h-full bg-black" />
       )}
 
-      {debugMode && currentView === 'catalog' && !liveMode && (
+      {showCatalog && parentScreen === 'catalog' && (
         <button
           onClick={openNewVideoPopup}
           className="fixed bottom-6 right-6 z-[60] px-5 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors flex items-center gap-2 shadow-lg"
@@ -555,6 +730,19 @@ function App() {
         onSettingsChange={handleSettingsChange}
         onOpenNewVideo={openNewVideoPopup}
       />
+
+      <ParentChooser
+        isOpen={showParentMenu}
+        onSelect={handleParentSelect}
+        onClose={() => setShowParentMenu(false)}
+      />
+
+      {timeLeft <= 0 && !showControl && (
+        <div className="fixed inset-0 bg-black z-[55] flex items-center justify-center">
+          <i className="fa-solid fa-clock text-white text-8xl"></i>
+        </div>
+      )}
+      </div>
     </div>
   );
 }
