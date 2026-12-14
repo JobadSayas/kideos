@@ -1,7 +1,7 @@
 // components/SettingsPopup.js
 import { useState, useEffect } from 'react';
 
-const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) => {
+const SettingsPopup = ({ isOpen, onClose, onSettingsChange }) => {
   // Estados de configuración
   const [timeMinutes, setTimeMinutes] = useState(() => {
     const savedTimeLimit = localStorage.getItem('timeLimit');
@@ -472,18 +472,7 @@ const SettingsPopup = ({ isOpen, onClose, onSettingsChange, onOpenNewVideo }) =>
             )}
 
             {/* Action Buttons */}
-            <div className="flex items-center justify-between gap-3 pt-4 border-t border-gray-700">
-              <button
-                type="button"
-                onClick={() => {
-                  if (onOpenNewVideo) onOpenNewVideo();
-                  onClose();
-                }}
-                className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors flex items-center gap-2"
-              >
-                <i className="fa fa-plus"></i>
-                Add Video
-              </button>
+            <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-700">
               <div className="flex items-center gap-2">
                 <button
                   onClick={onClose}

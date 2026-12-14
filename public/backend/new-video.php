@@ -90,7 +90,8 @@ $facts = youtubeVideoFacts($url);
 $hasDuration = ensureCatalogDurationColumn($conn);
 $durationMinutes = $hasDuration ? $facts['minutes'] : null;
 if ($durationMinutes !== null) $durationMinutes = (string)$durationMinutes;
-$title = $facts['title'];
+$postedTitle = isset($input['title']) ? trim($input['title']) : '';
+$title = $facts['title'] ?: ($postedTitle !== '' ? $postedTitle : null);
 
 if ($hasDuration) {
     $sql = "INSERT INTO VideoKidsCatalog 

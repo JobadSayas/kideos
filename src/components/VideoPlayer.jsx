@@ -8,6 +8,7 @@ const VideoPlayer = ({
   url,
   videoId,
   videoCover,
+  durationMinutes = null,
   autoPlay,
   autoplayEnabled,
   liveMode,
@@ -23,8 +24,13 @@ const VideoPlayer = ({
   onPlaybackSample,
   forceBreak = false,
   onForceBreakHandled,
+  onControlsVisibility,
 }) => {
   const [isPlaying, setIsPlaying] = useState(false);
+  const [controlsVisible, setControlsVisible] = useState(false);
+  const [playedRatio, setPlayedRatio] = useState(0);
+  const [barSeconds, setBarSeconds] = useState(0);
+  const controlsTimerRef = useRef(null);
   const [breakLeft, setBreakLeft] = useState(null);
   const playerRef = useRef(null);
   const [apiCalled, setApiCalled] = useState(false);
@@ -322,6 +328,7 @@ const VideoPlayer = ({
       if (playing) {
         ignoreEndRef.current = false;
         wantsAutoPlayRef.current = false;
+        turnCaptionsOff(event.target);
         setIsPlaying(true);
         setIsTimerRunning(true);
         registerRef.current();
@@ -351,12 +358,19 @@ const VideoPlayer = ({
     };
 
     const turnCaptionsOff = (player) => {
+      if (!player?.getOptions) return;
       try {
-        player.setOption('captions', 'off');
-        player.setOption('subtitles', 'off');
+        const modules = player.getOptions() || [];
+        if (modules.indexOf('captions') !== -1) {
+          player.setOption('captions', 'track', {});
+        }
+      } catch (error) {
+        // El módulo de subtítulos todavía no está listo.
+      }
+      try {
         player.unloadModule('captions');
       } catch (error) {
-        console.error('Error al apagar subtítulos:', error);
+        // Ya estaba descargado.
       }
     };
 
@@ -377,6 +391,7 @@ const VideoPlayer = ({
           modestbranding: 1,
           fs: 0,
           cc_load_policy: 0,
+          cc_lang_pref: 'en',
           iv_load_policy: 3,
           rel: 0,
           hl: 'en',
@@ -405,6 +420,10 @@ const VideoPlayer = ({
             }
           },
           onStateChange: handleStateChange,
+          onApiChange: (event) => {
+            if (cancelled) return;
+            turnCaptionsOff(event.target);
+          },
         },
       });
     };
@@ -478,6 +497,58 @@ const VideoPlayer = ({
 
   const isVideoHidden = filterMode === 'r' || filterMode === 'm';
   const showBreak = breakLeft != null && timeLeft > 0;
+  const durationSeconds = Number(durationMinutes) > 0 ? Number(durationMinutes) * 60 : 0;
+
+  const showControls = () => {
+    setControlsVisible(true);
+    if (controlsTimerRef.current) clearTimeout(controlsTimerRef.current);
+    controlsTimerRef.current = setTimeout(() => setControlsVisible(false), 5000);
+  };
+
+  useEffect(() => {
+    setControlsVisible(false);
+    setPlayedRatio(0);
+    setBarSeconds(0);
+    if (controlsTimerRef.current) clearTimeout(controlsTimerRef.current);
+  }, [url]);
+
+  useEffect(() => {
+    onControlsVisibility?.(controlsVisible);
+  }, [controlsVisible, onControlsVisibility]);
+
+  useEffect(() => () => {
+    if (controlsTimerRef.current) clearTimeout(controlsTimerRef.current);
+    onControlsVisibility?.(false);
+  }, [onControlsVisibility]);
+
+  useEffect(() => {
+    const tick = () => {
+      try {
+        const player = playerRef.current;
+        const reported = Number(player?.getDuration?.());
+        const total = reported > 0 ? reported : durationSeconds;
+        if (!(total > 0)) {
+          setBarSeconds(0);
+          return;
+        }
+        setBarSeconds((previous) => (previous === total ? previous : total));
+        const current = Number(player?.getCurrentTime?.());
+        if (!Number.isFinite(current)) return;
+        const nextRatio = Math.min(1, Math.max(0, current / total));
+        setPlayedRatio((previous) => (Math.abs(previous - nextRatio) < 0.001 ? previous : nextRatio));
+      } catch (error) {
+        console.error('Error al leer el progreso:', error);
+      }
+    };
+
+    tick();
+    const interval = setInterval(tick, 250);
+    return () => clearInterval(interval);
+  }, [durationSeconds, url]);
+
+  const chromeClass = `transition-opacity duration-300 ${
+    controlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+  }`;
 
   return (
     <div className="relative w-full h-full bg-black">
@@ -522,20 +593,27 @@ const VideoPlayer = ({
         />
       </div>
 
+      <button
+        type="button"
+        className="absolute inset-0 z-30 cursor-default"
+        aria-label="Show controls"
+        onClick={showControls}
+      />
+
       {!liveMode && (
         <button
-          onClick={handleNext}
+          onClick={() => { showControls(); handleNext(); }}
           disabled={timeLeft <= 0}
           title="Next video"
-          className="fixed top-6 right-6 z-[60] px-6 py-2 text-white rounded-full w-[60px] h-[60px] flex justify-center items-center border-[3px] border-white bg-black bg-opacity-70 hover:bg-opacity-90 transition-all disabled:opacity-50"
+          className={`fixed top-6 right-6 z-[60] px-6 py-2 text-white rounded-full w-[60px] h-[60px] flex justify-center items-center border-[3px] border-white bg-black bg-opacity-70 hover:bg-opacity-90 transition-all disabled:opacity-50 ${chromeClass}`}
         >
           <i className="fa-solid fa-arrow-right text-2xl" />
         </button>
       )}
 
-      <div className="fixed bottom-6 left-6 z-40 flex items-center gap-3">
+      <div className={`fixed bottom-6 left-6 z-40 flex items-center gap-3 ${chromeClass}`}>
         <button
-          onClick={togglePlay}
+          onClick={() => { showControls(); togglePlay(); }}
           className="px-6 py-2 text-white rounded-full w-[60px] h-[60px] flex justify-center items-center border-[3px] border-white bg-black bg-opacity-70 hover:bg-opacity-90 transition-all"
           disabled={timeLeft <= 0}
         >
@@ -545,7 +623,7 @@ const VideoPlayer = ({
         {!liveMode && (
           <>
             <button
-              onClick={seekBackward}
+              onClick={() => { showControls(); seekBackward(); }}
               className="px-4 py-2 text-white rounded-full w-[50px] h-[50px] flex justify-center items-center border-2 border-white bg-black bg-opacity-70 hover:bg-opacity-90 transition-all"
               disabled={timeLeft <= 0}
               title="Back 15 seconds"
@@ -554,7 +632,7 @@ const VideoPlayer = ({
             </button>
 
             <button
-              onClick={seekForward}
+              onClick={() => { showControls(); seekForward(); }}
               className="px-4 py-2 text-white rounded-full w-[50px] h-[50px] flex justify-center items-center border-2 border-white bg-black bg-opacity-70 hover:bg-opacity-90 transition-all"
               disabled={timeLeft <= 0}
               title="Forward 15 seconds"
@@ -566,13 +644,19 @@ const VideoPlayer = ({
       </div>
 
       {!liveMode && (
-        <div className="fixed bottom-6 right-6 z-40">
+        <div className={`fixed bottom-6 right-6 z-40 ${chromeClass}`}>
           <button
-            onClick={onBack}
+            onClick={() => { showControls(); onBack(); }}
             className="px-6 py-2 text-white rounded-full w-[60px] h-[60px] flex justify-center items-center border-[3px] border-white bg-black bg-opacity-70 hover:bg-opacity-90 transition-all"
           >
             <i className="fa-solid fa-table text-2xl" />
           </button>
+        </div>
+      )}
+
+      {barSeconds > 0 && (
+        <div className={`absolute bottom-0 inset-x-0 z-40 h-5 bg-neutral-500 pointer-events-none transition-opacity duration-300 ${controlsVisible ? 'opacity-100' : 'opacity-0'}`}>
+          <div className="h-full bg-blue-500" style={{ width: `${playedRatio * 100}%` }} />
         </div>
       )}
 

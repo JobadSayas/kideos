@@ -9,10 +9,23 @@ import SidePanel from './components/SidePanel';
 import ControlScreen from './components/ControlScreen';
 import { pickLiveVideo, pickNextVideo } from './nextVideo';
 
+const toCurrentVideo = (video, autoPlay) => {
+  const minutes = Number(video?.duration_minutes);
+  return {
+    url: video.url,
+    cover: video.cover,
+    id: video.id,
+    collection: video.collection,
+    durationMinutes: Number.isFinite(minutes) && minutes > 0 ? minutes : null,
+    autoPlay
+  };
+};
+
 function App() {
-  const version = 'v6.7';
+  const version = 'v6.9';
   const [currentView, setCurrentView] = useState('catalog');
-  const [currentVideo, setCurrentVideo] = useState({ url: null, cover: null, id: null, collection: null, autoPlay: false });
+  const [currentVideo, setCurrentVideo] = useState({ url: null, cover: null, id: null, collection: null, durationMinutes: null, autoPlay: false });
+  const [playerControlsVisible, setPlayerControlsVisible] = useState(false);
   const [catalogVideos, setCatalogVideos] = useState([]);
   const [playedIds, setPlayedIds] = useState([]);
   const [timeLeft, setTimeLeft] = useState(45 * 60);
@@ -183,13 +196,8 @@ function App() {
   const handleVideoSelect = (video) => {
     if (timeLeft > 0 && video) {
       setPlayedIds(video.id != null ? [video.id] : []);
-      setCurrentVideo({
-        url: video.url,
-        cover: video.cover,
-        id: video.id,
-        collection: video.collection,
-        autoPlay: true
-      });
+      setCurrentVideo(toCurrentVideo(video, true));
+      setPlayerControlsVisible(false);
       setCurrentView('player');
     }
   };
@@ -210,13 +218,8 @@ function App() {
       nextIds.add(result.video.id);
       return [...nextIds];
     });
-    setCurrentVideo({
-      url: result.video.url,
-      cover: result.video.cover,
-      id: result.video.id,
-      collection: result.video.collection,
-      autoPlay: options.autoPlay !== false
-    });
+    setCurrentVideo(toCurrentVideo(result.video, options.autoPlay !== false));
+    setPlayerControlsVisible(false);
   }, [timeLeft, currentVideo, catalogVideos, playedIds, liveMode]);
 
   const handleBackToCatalog = () => {
@@ -358,13 +361,8 @@ function App() {
         if (!video) return;
         liveSessionRef.current = true;
         setPlayedIds(video.id != null ? [video.id] : []);
-        setCurrentVideo({
-          url: video.url,
-          cover: video.cover,
-          id: video.id,
-          collection: video.collection,
-          autoPlay: true
-        });
+        setCurrentVideo(toCurrentVideo(video, true));
+        setPlayerControlsVisible(false);
         setCurrentView('player');
       } catch (error) {
         console.error('No se pudo iniciar Live mode:', error);
@@ -602,7 +600,7 @@ function App() {
         />
       )}
       <div className="relative flex-1 min-w-0 h-full">
-      {!parentScreen && (
+      {!parentScreen && (!showPlayer || playerControlsVisible) && (
         <button 
           onClick={handleOpenSettings}
           className="absolute top-[10px] left-[10px] bg-black bg-opacity-70 hover:bg-opacity-100 text-white z-[60] w-[40px] h-[40px] rounded-full flex items-center justify-center transition-all"
@@ -610,7 +608,7 @@ function App() {
           <i className="fa-solid fa-gear text-xl"></i>
         </button>
       )}
-      {parentScreen === 'catalog' && !sideOpen && (
+      {parentScreen === 'catalog' && !sideOpen && (!showPlayer || playerControlsVisible) && (
         <button
           type="button"
           onClick={() => setSideOpen(true)}
@@ -643,9 +641,11 @@ function App() {
         {pauseAfterBreak && <i className="fa-solid fa-pause" title="Pause after break"></i>}
       </div>
 
+      {(!showPlayer || playerControlsVisible) && (
       <div className={`absolute top-[10px] text-white text-sm ${currentView === 'player' && !liveMode ? 'right-[100px]' : 'right-[30px]'}`}>
         {version}
       </div>
+      )}
       </>
       )}
 
@@ -679,7 +679,9 @@ function App() {
           url={currentVideo.url}
           videoId={currentVideo.id}
           videoCover={currentVideo.cover}
+          durationMinutes={currentVideo.durationMinutes}
           autoPlay={currentVideo.autoPlay}
+          onControlsVisibility={setPlayerControlsVisible}
           autoplayEnabled={autoplay}
           liveMode={liveMode}
           breakEnabled={breakEnabled}
@@ -728,7 +730,6 @@ function App() {
         isOpen={showSettingsPopup}
         onClose={() => setShowSettingsPopup(false)}
         onSettingsChange={handleSettingsChange}
-        onOpenNewVideo={openNewVideoPopup}
       />
 
       <ParentChooser

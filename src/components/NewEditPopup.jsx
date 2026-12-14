@@ -63,6 +63,8 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
   const [thumbnailFailed, setThumbnailFailed] = useState(false);
+  const [thumbnailReady, setThumbnailReady] = useState(false);
+  const [videoTitle, setVideoTitle] = useState('');
   
   // Estados para el componente de colecciones
   const [collections, setCollections] = useState([]);
@@ -82,8 +84,34 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
     setError(null);
     setSuccess(false);
     setThumbnailFailed(false);
+    setThumbnailReady(false);
+    setVideoTitle('');
     setShowCollectionsDropdown(false);
   }, [mode, videoData]);
+
+  useEffect(() => {
+    const videoId = getYouTubeVideoId(formData.url);
+    if (!videoId) {
+      setVideoTitle('');
+      return undefined;
+    }
+
+    let cancelled = false;
+    const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+    fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl)}&format=json`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        setVideoTitle(typeof data?.title === 'string' ? data.title.trim() : '');
+      })
+      .catch(() => {
+        if (!cancelled) setVideoTitle('');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [formData.url]);
 
   // Cargar colecciones al montar el componente
   useEffect(() => {
@@ -161,6 +189,7 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
   const handleUrlChange = (e) => {
     const value = e.target.value.trim();
     setThumbnailFailed(false);
+    setThumbnailReady(false);
     const embedUrl = getYouTubeEmbedUrl(value);
     setFormData(prev => ({
       ...prev,
@@ -264,6 +293,10 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     
+    if (mode === 'new' && (!getYouTubeVideoId(formData.url) || !videoTitle || !thumbnailReady)) {
+      return;
+    }
+
     if (!validateForm()) {
       return;
     }
@@ -283,7 +316,8 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
         url: getYouTubeEmbedUrl(formData.url),
         cover,
         album: formData.music ? (formData.album.trim() || generateAlbumName(cover)) : '',
-        music: formData.music ? 1 : 0
+        music: formData.music ? 1 : 0,
+        title: videoTitle || null
       };
 
       console.log(`📤 Enviando datos a ${apiUrl}:`, dataToSend);
@@ -346,6 +380,26 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
     }
   };
 
+  const videoId = getYouTubeVideoId(formData.url);
+  const videoRecognized = Boolean(videoId && videoTitle && thumbnailReady);
+  const showDetails = mode === 'edit' || videoRecognized;
+
+  const markThumbnail = (event) => {
+    const image = event.currentTarget;
+    if (image.naturalWidth > 120) {
+      setThumbnailReady(true);
+      return;
+    }
+    const fallback = getYouTubeThumbnail(formData.url, 'hqdefault');
+    if (fallback && image.dataset.fallback !== 'hq') {
+      image.dataset.fallback = 'hq';
+      image.src = fallback;
+      return;
+    }
+    setThumbnailFailed(true);
+    setThumbnailReady(false);
+  };
+
   return (
     <div 
       className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-[100] p-4"
@@ -403,7 +457,19 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
               />
             </div>
 
-            {/* Línea 2: Música checkbox */}
+            {videoId && !showDetails && (
+              <img
+                key={`preload-${videoId}`}
+                src={getYouTubeThumbnail(formData.url)}
+                alt=""
+                className="absolute w-px h-px opacity-0 pointer-events-none"
+                onLoad={markThumbnail}
+                onError={markThumbnail}
+              />
+            )}
+
+            {showDetails && (
+            <>
             <div className="flex items-center">
               <input
                 type="checkbox"
@@ -418,10 +484,14 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
               </label>
             </div>
 
-            {/* Línea 3: Colección y miniatura */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
-              {/* Colección con dropdown personalizado */}
-              <div className="relative md:col-span-2" ref={dropdownRef}>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+              <div className="relative md:col-span-2 min-w-0 flex flex-col" ref={dropdownRef}>
+                {videoTitle && (
+                  <p className="text-white text-sm font-medium truncate" title={videoTitle}>
+                    {videoTitle}
+                  </p>
+                )}
+                <div className="mt-auto pt-4">
                 <label className="block text-gray-300 text-sm font-medium mb-1">
                   Collection <span className="text-red-500">*</span>
                   <button
@@ -498,42 +568,21 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
                     )}
                   </div>
                 )}
+                </div>
               </div>
 
               <div>
-                <label className="block text-gray-300 text-sm font-medium mb-1">
-                  Thumbnail
-                </label>
                 {getYouTubeThumbnail(formData.url) && !thumbnailFailed ? (
                   <img
-                    key={getYouTubeVideoId(formData.url)}
+                    key={videoId}
                     src={getYouTubeThumbnail(formData.url)}
-                    alt="Video thumbnail"
+                    alt=""
                     className="w-full aspect-video object-cover rounded border border-gray-700"
-                    onLoad={(e) => {
-                      if (e.currentTarget.naturalWidth > 120) return;
-                      const fallback = getYouTubeThumbnail(formData.url, 'hqdefault');
-                      if (fallback && e.currentTarget.dataset.fallback !== 'hq') {
-                        e.currentTarget.dataset.fallback = 'hq';
-                        e.currentTarget.src = fallback;
-                        return;
-                      }
-                      setThumbnailFailed(true);
-                    }}
-                    onError={(e) => {
-                      const fallback = getYouTubeThumbnail(formData.url, 'hqdefault');
-                      if (fallback && e.currentTarget.dataset.fallback !== 'hq') {
-                        e.currentTarget.dataset.fallback = 'hq';
-                        e.currentTarget.src = fallback;
-                        return;
-                      }
-                      setThumbnailFailed(true);
-                    }}
+                    onLoad={markThumbnail}
+                    onError={markThumbnail}
                   />
                 ) : (
-                  <div className="w-full aspect-video bg-gray-800 border border-gray-700 rounded flex items-center justify-center text-gray-500 text-xs text-center px-2">
-                    {formData.url ? 'Thumbnail unavailable' : 'Paste the video URL'}
-                  </div>
+                  <div className="w-full aspect-video bg-gray-800 border border-gray-700 rounded" />
                 )}
               </div>
             </div>
@@ -586,6 +635,8 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
                 className="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded text-white focus:outline-none focus:border-blue-500"
               />
             </div>
+            </>
+            )}
           </div>
 
           {/* Botones de acción */}
@@ -600,7 +651,7 @@ const NewEditPopup = ({ mode, videoData, onSave, onClose }) => {
             </button>
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || (mode === 'new' && !videoRecognized)}
               className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded flex items-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? (
